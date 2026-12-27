@@ -1,0 +1,204 @@
+/* ============================================================================
+ * 06-media-apps.js -- Musik & YouTube (Embed + Search + Direct Full WebView)
+ * ============================================================================ */
+'use strict';
+
+function extractYtId(url) {
+  if (!url) return null;
+  if (/^[a-zA-Z0-9_-]{11}$/.test(url.trim())) return url.trim();
+  const m = String(url).match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([a-zA-Z0-9_-]{11})/);
+  return m ? m[1] : null;
+}
+
+function renderMusik() {
+  $('body').innerHTML = `
+    <h3 style="margin:2px 0 12px;font-size:18px">Selamat datang</h3>
+    <div class="grid" style="margin-bottom:16px">
+      <button class="card" data-playlist="0" type="button" style="background:linear-gradient(145deg,#2563eb,#1d4ed8);padding:14px;text-align:left"><b>Lagu Favorit</b><div class="muted" style="color:#dbeafe">Playlist</div></button>
+      <button class="card" data-playlist="1" type="button" style="background:linear-gradient(145deg,#4f46e5,#312e81);padding:14px;text-align:left"><b>Malam di Kota</b><div class="muted" style="color:#e0e7ff">Chill RP</div></button>
+      <button class="card" data-playlist="2" type="button" style="background:linear-gradient(145deg,#9333ea,#581c87);padding:14px;text-align:left"><b>Monarchy Pop</b><div class="muted" style="color:#f3e8ff">Hits 2026</div></button>
+      <button class="card" data-playlist="0" type="button" style="background:linear-gradient(145deg,#ea580c,#9a3412);padding:14px;text-align:left"><b>Santai Sore</b><div class="muted" style="color:#ffedd5">Acoustic</div></button>
+    </div>
+    <b style="font-size:13px">Diputar Baru</b>
+    <div style="margin-top:6px">
+      ${MUSIC_TRACKS.map((tr) => {
+        const isNow = activeTrack && activeTrack.id === tr.id && musicPlaying;
+        return `<div class="row" data-track="${tr.id}">
+          <div class="avatar" style="border-radius:10px;background:#1e293b">♫</div>
+          <div class="rowmain"><b>${esc(tr.title)}</b><p>${esc(tr.artist)}</p></div>
+          <button class="pill" type="button">${isNow ? '❚❚' : '▶'}</button>
+        </div>`;
+      }).join('')}
+    </div>
+  `;
+  document.querySelectorAll('[data-playlist]').forEach((el) => {
+    el.onclick = () => {
+      const tr = MUSIC_TRACKS[Number(el.dataset.playlist)] || MUSIC_TRACKS[0];
+      if (tr) toggleTrack(tr);
+    };
+  });
+  document.querySelectorAll('[data-track]').forEach((el) => {
+    el.onclick = () => {
+      const tr = MUSIC_TRACKS.find((x) => x.id === el.dataset.track);
+      toggleTrack(tr);
+    };
+  });
+}
+
+const YT_MOBILE_HOME_URL = 'https://m.youtube.com/?persist_app=1&app=m';
+let nexoraYtTargetUrl = YT_MOBILE_HOME_URL;
+
+function getNexoraYtBounds() {
+  const phoneEl = $('phone');
+  if (!phoneEl) return null;
+  const phone = phoneEl.getBoundingClientRect();
+  const d = window.devicePixelRatio || 1;
+  // Keep native CEF browser corners inside the rounded phone bezel
+  // (6px border, 52px radius), below Dynamic Island (40px) and above home bar.
+  const x = Math.round((phone.left + 13) * d);
+  const y = Math.round((phone.top + 46) * d);
+  const right = Math.round((phone.right - 13) * d);
+  const bottom = Math.round((phone.bottom - 28) * d);
+  const w = right - x;
+  const h = bottom - y;
+  if (x < 0 || y < 0 || w < 100 || h < 100) return null;
+  return { x, y, w, h };
+}
+
+function stopNexoraYoutube() {
+  // Direct YouTube WebView lifecycle is managed by Pawn via phone:ytClosed / /hp.
+}
+
+function renderYouTube() {
+  if (ytActiveVideo && ytActiveVideo.id) {
+    const vid = extractYtId(ytActiveVideo.id);
+    nexoraYtTargetUrl = vid
+      ? `https://m.youtube.com/watch?v=${encodeURIComponent(vid)}&persist_app=1&app=m`
+      : YT_MOBILE_HOME_URL;
+    ytActiveVideo = null;
+  } else {
+    nexoraYtTargetUrl = YT_MOBILE_HOME_URL;
+  }
+
+  $('viewHead').style.display = 'none';
+  $('title').textContent = 'YouTube';
+  $('viewRight').innerHTML = '';
+  $('body').classList.add('flush');
+  $('body').innerHTML = `
+    <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:64px 24px 36px;background:#0f0f0f;color:#f1f5f9;text-align:center">
+      <div style="display:flex;align-items:center;gap:8px;font-size:20px;font-weight:700">
+        <span style="color:#ff0033;font-size:24px">▶</span><span>YouTube</span>
+      </div>
+      <div style="font-size:12px;color:#94a3b8;line-height:1.5">
+        Membuka YouTube mobile langsung di layar HP.<br>Ketik <b>/hp</b> untuk kembali ke menu utama.
+      </div>
+      <div style="display:flex;gap:8px;margin-top:4px">
+        <button class="pill" id="ytOpenDirectBtn" type="button">Buka / Muat Ulang</button>
+        <button class="pill" id="ytBackHomeBtn" type="button">Kembali</button>
+      </div>
+    </div>`;
+
+  const openDirect = (reload = false) => {
+    if (currentApp !== 'YouTube') return;
+    if (!isCef) {
+      window.open(nexoraYtTargetUrl, '_blank');
+      return;
+    }
+    const bounds = getNexoraYtBounds();
+    if (!bounds) return;
+    window.cefPhoneBridge.emit('phone:openDirectYt', {
+      x: bounds.x,
+      y: bounds.y,
+      w: bounds.w,
+      h: bounds.h,
+      url: nexoraYtTargetUrl,
+      reload: reload ? 1 : 0
+    });
+  };
+
+  $('ytOpenDirectBtn').onclick = () => openDirect(true);
+  $('ytBackHomeBtn').onclick = () => {
+    if (isCef) window.cefPhoneBridge.emit('phone:closeDirectYt', {});
+    else closeApp();
+  };
+  requestAnimationFrame(() => requestAnimationFrame(() => openDirect(false)));
+}
+onPawn('phone:ytClosed', () => { if (currentApp === 'YouTube') closeApp(); });
+
+/* TikTok public embeds. Shared post IDs are in tt-posts.js. */
+const TT_FEED_KEY = 'nexora:phone:tiktok-posts:v3';
+let ttFeedCleanup = null;
+function stopTikTokFeed() {
+  if (ttFeedCleanup) { ttFeedCleanup(); ttFeedCleanup = null; }
+}
+function ttPostId(input) {
+  const text = String(input || '').trim();
+  if (/^\d{18,20}$/.test(text)) return text;
+  try {
+    const url = new URL(text);
+    if (url.protocol !== 'https:' || !['tiktok.com','www.tiktok.com','m.tiktok.com'].includes(url.hostname.toLowerCase())) return null;
+    return url.pathname.match(/\/video\/(\d{18,20})(?:\/|$)/)?.[1] || null;
+  } catch (_) { return null; }
+}
+function renderTikTok() {
+  stopTikTokFeed();
+  $('viewHead').style.display = 'flex';
+  $('title').textContent = 'TikTok';
+  $('viewRight').innerHTML = '';
+  $('body').classList.add('flush');
+  $('body').innerHTML = '<div style="padding:16px">TikTok dibuka di layar ini. Ketik /hp untuk kembali.<br><button class="pill" id="ttOpenDirect" type="button">Buka TikTok</button></div>';
+  const open = () => {
+    if (!isCef || currentApp !== 'TikTok') return;
+    const r = $('body').getBoundingClientRect(), d = window.devicePixelRatio || 1;
+    const x = Math.round((r.left + 1) * d), y = Math.round((r.top + 1) * d);
+    const w = Math.round((r.width - 2) * d), h = Math.round((r.height - 2) * d);
+    if (w > 0 && h > 0) window.cefPhoneBridge.emit('phone:openDirectTt', {x, y, w, h});
+  };
+  $('ttOpenDirect').onclick = open;
+  requestAnimationFrame(() => requestAnimationFrame(open));
+}
+onPawn('phone:ttClosed', () => { if (currentApp === 'TikTok') closeApp(); });
+
+// The iframe still works if the optional YouTube API cannot load.
+let nexoraYtApiPromise = null;
+function nexoraAttachYouTubePlayer() {
+  const frame = $('ytNexoraFrame');
+  if (!frame) return;
+  const attach = () => {
+    if (!frame.isConnected || !window.YT || !window.YT.Player) return;
+    try {
+      new window.YT.Player(frame, {
+        events: {
+          onError: (event) => {
+            const status = $('ytPlaybackStatus');
+            if (!status) return;
+            const messages = {
+              2: 'Link video tidak valid.',
+              5: 'Format video tidak didukung CEF ini.',
+              100: 'Video tidak tersedia atau privat.',
+              101: 'Pemilik video menonaktifkan pemutaran di HP.',
+              150: 'Pemilik video menonaktifkan pemutaran di HP.',
+              153: 'YouTube tidak menerima identitas halaman pemutar.'
+            };
+            status.textContent = messages[event.data] || 'Video gagal diputar. Coba video lain.';
+          }
+        }
+      });
+    } catch (_) { /* Leave the regular iframe available. */ }
+  };
+  if (window.YT && window.YT.Player) return attach();
+  if (!nexoraYtApiPromise) {
+    nexoraYtApiPromise = new Promise((resolve) => {
+      const previous = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = () => {
+        if (typeof previous === 'function') previous();
+        resolve(Boolean(window.YT && window.YT.Player));
+      };
+      const script = document.createElement('script');
+      script.src = 'https://www.youtube.com/iframe_api';
+      script.onerror = () => resolve(false);
+      document.head.appendChild(script);
+    });
+  }
+  nexoraYtApiPromise.then((ready) => { if (ready) attach(); });
+}

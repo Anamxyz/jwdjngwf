@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#090d18">
+  <title>iPhone 18 Pro Max · Liquid Glass · Monarchy RP CEF</title>
+  <link rel="stylesheet" href="./assets/css/base.css">
+  <link rel="stylesheet" href="./assets/css/components.css">
+  <link rel="stylesheet" href="./assets/css/apps-media.css">
+  <link rel="stylesheet" href="./assets/css/apps-social.css">
+  <link rel="stylesheet" href="./assets/css/apps-utility.css">
+</head>
+<body>
+  <button class="radial-trigger" id="radialTrigger" type="button" title="Buka Menu Radial CEF">
+    <span class="radial-dot"></span>
+    <span id="radialLabel">Menu Radial</span>
+  </button>
+
+  <div class="radial-overlay" id="radialOverlay">
+    <div class="radial-wheel" id="radialWheel">
+      <button class="radial-item hot" style="top:18%;left:32%" data-radial="hp" type="button">
+        <span>📱</span><span>HP</span>
+      </button>
+      <button class="radial-item" style="top:18%;left:68%" data-radial="inventory" type="button">
+        <span>🎒</span><span>Inventory</span>
+      </button>
+      <button class="radial-item" style="top:46%;left:84%" data-radial="kendaraan" type="button">
+        <span>🚗</span><span>Kendaraan</span>
+      </button>
+      <button class="radial-item" style="top:76%;left:72%" data-radial="fashion" type="button">
+        <span>👕</span><span>Fashion</span>
+      </button>
+      <button class="radial-item" style="top:86%;left:50%" data-radial="ktp" type="button">
+        <span>🪪</span><span>KTP/Lisensi</span>
+      </button>
+      <button class="radial-item" style="top:76%;left:28%" data-radial="dokumen" type="button">
+        <span>📄</span><span>Dokumen</span>
+      </button>
+      <button class="radial-item" style="top:46%;left:16%" data-radial="invoice" type="button">
+        <span>🧾</span><span>Invoice</span>
+      </button>
+      <button class="radial-close" id="radialClose" type="button" aria-label="Tutup">×</button>
+    </div>
+  </div>
+
+  <main class="stage">
+    <div class="phone" id="phone">
+      <div class="wall" id="wall"></div>
+
+      <div class="top-nav-zone" id="topNavBar" role="button" tabindex="0" aria-label="Tarik ke bawah untuk Control Center &amp; Notifikasi">
+        <span class="top-nav-grabber"></span>
+        <span class="status-time" id="statusTime">01:21</span>
+        <span class="status-icons" id="statusIcons"></span>
+      </div>
+
+      <button class="island" id="island" type="button" aria-label="Dynamic Island">
+        <span class="island-content" id="islandContent"></span>
+      </button>
+
+      <!-- Lock Screen -->
+      <section class="lock" id="lock">
+        <div class="date" id="date">Saturday, 5</div>
+        <div class="time" id="clock">01:21</div>
+        <div class="lockbottom">
+          <button class="circle" id="btnFlashlight" type="button" aria-label="Senter">🔦</button>
+          <button class="unlock-btn" id="btnUnlock" type="button">
+            <span class="hint">Geser ke atas untuk membuka</span>
+            <span class="lock-bar"></span>
+          </button>
+          <button class="circle" id="btnLockCamera" type="button" aria-label="Buka Kamera">📷</button>
+        </div>
+      </section>
+
+      <!-- Home Screen -->
+      <section class="home" id="home">
+        <div class="widgets">
+          <button class="widget widget-weather" id="weatherWidget" type="button">
+            <div>
+              <div class="w-city" id="weatherCity">Monarchy City</div>
+              <div class="w-temp" id="weatherTemp">25°</div>
+            </div>
+            <div class="w-desc" id="weatherDesc">☀️<br>Mostly Sunny<br>H:28° L:21°</div>
+          </button>
+          <button class="widget widget-calendar" id="calendarWidget" type="button">
+            <div>
+              <div class="c-dayname" id="calDayName">SATURDAY</div>
+              <div class="c-daynum" id="calDayNum">5</div>
+            </div>
+            <div class="c-event" id="calEvent">Tidak ada acara hari ini</div>
+          </button>
+        </div>
+
+        <div class="apps" id="homeApps"></div>
+
+        <button class="spotlight-pill" id="spotlightBtn" type="button">⌕ Cari</button>
+
+        <div class="dock" id="homeDock"></div>
+      </section>
+
+      <!-- Active App View -->
+      <section class="view" id="view">
+        <header class="head" id="viewHead">
+          <button class="back" id="viewBack" type="button">‹</button>
+          <h2 id="title">App</h2>
+          <div id="viewRight"></div>
+        </header>
+        <div class="body" id="body"></div>
+      </section>
+
+      <!-- Spotlight Search Overlay -->
+      <section class="spotlight-overlay" id="spotlightOverlay">
+        <div class="ctop">
+          <b>Cari Aplikasi &amp; Kontak</b>
+          <button class="pill" id="spotlightClose" type="button">Tutup</button>
+        </div>
+        <input class="search" id="spotlightInput" placeholder="Ketik nama aplikasi, kontak, atau GPS...">
+        <div id="spotlightResults" style="overflow:auto;flex:1"></div>
+      </section>
+
+      <!-- Control Center & Pull-Down Notification Shade -->
+      <section class="control" id="control" aria-label="Control Center">
+        <div class="shade-handle" id="shadeHandle">
+          <span class="shade-handle-bar"></span>
+        </div>
+        <div class="ctop">
+          <b>Control Center</b>
+          <button class="pill" id="controlDone" type="button">Selesai</button>
+        </div>
+        <div id="shadeNotifSlot"></div>
+        <div class="grid" id="controlTiles"></div>
+        <div class="card slider">
+          <b>☼ Kecerahan</b>
+          <input id="ccBrightness" type="range" min="40" max="100" value="100">
+        </div>
+        <div class="card slider">
+          <b>♫ Volume</b>
+          <input id="ccVolume" type="range" min="0" max="100" value="70">
+        </div>
+        <div style="display:flex;gap:8px;margin-top:12px">
+          <button class="pill" id="btnLockPhone" style="flex:1" type="button">🔒 Kunci Layar</button>
+          <button class="pill" id="btnHidePhone" style="flex:1" type="button">⬇ Simpan HP</button>
+        </div>
+      </section>
+
+      <div id="sheetRoot"></div>
+      <div class="toast" id="toast"></div>
+      <div class="indicator" id="homeIndicator" title="Home"></div>
+    </div>
+  </main>
+
+  <script src="./assets/js/00-bridge-state.js"></script>
+  <script src="./assets/js/01-shell-os.js"></script>
+  <script src="./assets/js/02-maps-gta.js"></script>
+  <script src="./assets/js/03-camera-gallery.js"></script>
+  <script src="./assets/js/04-whatsapp.js"></script>
+  <script src="./assets/js/05-social-apps.js"></script>
+  <script src="./assets/js/tt-posts.js"></script>
+  <script src="./assets/js/youtube-config.js"></script>
+  <script src="./assets/js/06-media-apps.js"></script>
+  <script src="./assets/js/07-utility-apps.js"></script>
+  <script src="./assets/js/08-router-cef.js"></script>
+</body>
+</html>
