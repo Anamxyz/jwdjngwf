@@ -1,0 +1,1255 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nexora HUD</title>
+<style>
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: transparent !important;
+    pointer-events: none;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---- Root container ---- */
+  #hud-root {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 180ms ease, visibility 180ms ease;
+    will-change: opacity;
+  }
+  #hud-root.visible {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  /* ---- Bottom-Right Status Badges (2x2 exact JG style) ---- */
+  #status-wrap {
+    position: fixed;
+    right: 22px;
+    bottom: 22px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 9px;
+    contain: layout style;
+  }
+
+  #status-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 52px);
+    grid-template-rows: repeat(2, 52px);
+    gap: 9px;
+  }
+
+  .stat-badge {
+    position: relative;
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    /* Lightweight radial glass tint (zero backdrop-filter blur cost) */
+    background: radial-gradient(circle at 35% 30%, rgba(22, 58, 74, 0.80), rgba(7, 22, 32, 0.86));
+    contain: layout style paint;
+  }
+
+  .stat-badge svg.ring {
+    position: absolute;
+    inset: 0;
+    width: 52px;
+    height: 52px;
+    transform: rotate(-90deg);
+  }
+
+  .stat-track {
+    fill: none;
+    stroke-width: 4.4;
+    stroke-linecap: round;
+  }
+
+  .stat-fill {
+    fill: none;
+    stroke-width: 4.4;
+    stroke-linecap: round;
+    /* Circumference for r=22.5 => 141.372 */
+    stroke-dasharray: 141.372;
+    stroke-dashoffset: 0;
+    transition: stroke-dashoffset 220ms linear;
+  }
+
+  .stat-icon {
+    position: relative;
+    z-index: 1;
+    width: 21px;
+    height: 21px;
+    display: block;
+  }
+
+  /* Colors matching uploaded reference image */
+  #badge-armor .stat-track { stroke: rgba(45, 212, 191, 0.22); }
+  #badge-armor .stat-fill  { stroke: #2dd4bf; }
+  #badge-armor .stat-icon  { fill: #84e8dc; }
+
+  #badge-health .stat-track { stroke: rgba(248, 113, 113, 0.22); }
+  #badge-health .stat-fill  { stroke: #f25f5c; }
+  #badge-health .stat-icon  { fill: #f9b4c4; }
+
+  #badge-hunger .stat-track { stroke: rgba(245, 158, 11, 0.22); }
+  #badge-hunger .stat-fill  { stroke: #e89b19; }
+  #badge-hunger .stat-icon  { fill: #f8d264; }
+
+  #badge-thirst .stat-track { stroke: rgba(59, 130, 246, 0.22); }
+  #badge-thirst .stat-fill  { stroke: #3576f0; }
+  #badge-thirst .stat-icon  { fill: #b8dcff; }
+
+  #badge-stress {
+    display: none;
+    width: 42px;
+    height: 42px;
+  }
+  #badge-stress.active { display: flex; }
+  #badge-stress svg.ring { width: 42px; height: 42px; }
+  #badge-stress .stat-track { stroke: rgba(167, 139, 250, 0.22); stroke-width: 4; }
+  #badge-stress .stat-fill  { stroke: #a78bfa; stroke-width: 4; stroke-dasharray: 113.097; }
+  #badge-stress .stat-icon  { width: 17px; height: 17px; fill: #ddd6fe; }
+
+  /* Low-stat subtle pulse using opacity only (GPU composited, cheap) */
+  @keyframes lowPulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.45; }
+  }
+  .stat-badge.low {
+    animation: lowPulse 1.15s ease-in-out infinite;
+  }
+
+  /* ---- Middle Speedometer (exact JG center gauge) ---- */
+  #speedo {
+    position: fixed;
+    right: 152px;
+    bottom: 10px;
+    width: 248px;
+    height: 222px;
+    opacity: 0;
+    visibility: hidden;
+    transform: translate3d(0, 12px, 0) scale(0.96);
+    transition: opacity 200ms ease, transform 200ms ease, visibility 200ms ease;
+    will-change: opacity, transform;
+    contain: layout style;
+  }
+
+  #speedo.visible {
+    opacity: 1;
+    visibility: visible;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+
+  #speedo-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    overflow: visible;
+  }
+
+  .arc-rpm-track {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.08);
+    stroke-width: 13;
+    stroke-linecap: round;
+  }
+
+  .arc-rpm-fill {
+    fill: none;
+    stroke: #f8fafc;
+    stroke-width: 13;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 200ms linear, stroke 180ms ease;
+  }
+  .arc-rpm-fill.warn { stroke: #fbbf24; }
+  .arc-rpm-fill.red  { stroke: #ef4444; }
+
+  .arc-side-track {
+    fill: none;
+    stroke: rgba(6, 20, 30, 0.72);
+    stroke-width: 11;
+    stroke-linecap: round;
+  }
+
+  .arc-side-fill {
+    fill: none;
+    stroke: #f8fafc;
+    stroke-width: 11;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 280ms linear, stroke 200ms ease;
+  }
+  .arc-side-fill.warn { stroke: #f59e0b; }
+  .arc-side-fill.low  { stroke: #ef4444; }
+
+  .side-icon {
+    fill: #f1f5f9;
+    transition: fill 200ms ease, opacity 200ms ease;
+  }
+  .side-icon.off  { opacity: 0.36; }
+  .side-icon.warn { fill: #fbbf24; opacity: 1; }
+  .side-icon.low  { fill: #ef4444; opacity: 1; }
+
+  .rpm-tick {
+    stroke: rgba(255, 255, 255, 0.65);
+    stroke-width: 2;
+    stroke-linecap: round;
+  }
+  .rpm-tick.red { stroke: #f87171; }
+
+  .rpm-num {
+    fill: #e8f1f5;
+    font-size: 13.5px;
+    font-weight: 600;
+    text-anchor: middle;
+    dominant-baseline: central;
+  }
+  .rpm-num.red { fill: #fca5a5; }
+
+  .rpm-sublabel {
+    fill: rgba(226, 238, 246, 0.85);
+    font-size: 8.5px;
+    font-weight: 600;
+    letter-spacing: 0.7px;
+  }
+
+  /* Center readout overlay positioned at SVG center (180, 166) / (360, 320) */
+  #speedo-center {
+    position: absolute;
+    left: 50%;
+    top: 52.5%;
+    transform: translate(-50%, -47%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 120px;
+    text-align: center;
+  }
+
+  #gear-pill {
+    width: 25px;
+    height: 25px;
+    border-radius: 50%;
+    background: #eef4f8;
+    color: #071923;
+    font-size: 13px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    margin-bottom: 3px;
+    transition: background-color 160ms ease, color 160ms ease;
+  }
+  #gear-pill.reverse {
+    background: #f59e0b;
+    color: #111827;
+  }
+  #gear-pill.off {
+    background: rgba(148, 163, 184, 0.35);
+    color: rgba(241, 245, 249, 0.65);
+  }
+
+  #speed-val {
+    color: #f8fafc;
+    font-size: 46px;
+    font-weight: 800;
+    line-height: 0.94;
+    letter-spacing: -1px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  #speed-unit {
+    margin-top: 2px;
+    color: rgba(210, 226, 236, 0.72);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1.2px;
+  }
+
+  #odo-row {
+    margin-top: 10px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  #odo-pill {
+    background: rgba(3, 12, 19, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 5px;
+    padding: 2px 6px;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  #odo-num { color: #f1f5f9; }
+  #odo-unit { color: rgba(186, 206, 220, 0.58); margin-left: 2px; font-size: 8px; }
+
+  .mini-ind {
+    width: 12px;
+    height: 12px;
+    fill: rgba(203, 213, 225, 0.25);
+    transition: fill 180ms ease;
+    display: block;
+  }
+  .mini-ind.active { fill: #2dd4bf; }
+  .mini-ind.warn   { fill: #fbbf24; }
+  .mini-ind.locked { fill: #f87171; }
+
+  /* ---- Modern & Futuristic Notifications (Top-Right 2x2 Grid, zero blur cost) ---- */
+  #notif-root {
+    position: fixed;
+    top: 76px;
+    right: 18px;
+    width: 552px;
+    max-width: calc(100vw - 24px);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-content: flex-start;
+    gap: 10px;
+    z-index: 60;
+    pointer-events: none;
+  }
+
+  .nf-card {
+    --nf-col: #94a3b8;
+    --nf-bg: rgba(148, 163, 184, 0.14);
+    --nf-border: rgba(148, 163, 184, 0.30);
+    --nf-pill-bg: rgba(148, 163, 184, 0.24);
+    --nf-pill-fg: #e2e8f0;
+    position: relative;
+    width: 270px;
+    padding: 10px 11px 13px 14px;
+    border-radius: 6px;
+    background: linear-gradient(125deg, rgba(16, 20, 27, 0.94), rgba(10, 13, 18, 0.92));
+    border: 1px solid var(--nf-border);
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    overflow: hidden;
+    transform: translate3d(20px, 0, 0);
+    opacity: 0;
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
+    contain: layout style paint;
+  }
+  .nf-card.show {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  .nf-card.hide {
+    transform: translate3d(24px, -4px, 0);
+    opacity: 0;
+  }
+
+  /* Left vertical accent bar */
+  .nf-card::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 8px;
+    bottom: 10px;
+    width: 3.5px;
+    border-radius: 0 3px 3px 0;
+    background: var(--nf-col);
+  }
+
+  .nf-card.type-success {
+    --nf-col: #10b981;
+    --nf-bg: rgba(16, 185, 129, 0.16);
+    --nf-border: rgba(16, 185, 129, 0.36);
+    --nf-pill-bg: rgba(16, 185, 129, 0.90);
+    --nf-pill-fg: #052e16;
+  }
+  .nf-card.type-error {
+    --nf-col: #ef4444;
+    --nf-bg: rgba(239, 68, 68, 0.16);
+    --nf-border: rgba(239, 68, 68, 0.36);
+    --nf-pill-bg: rgba(239, 68, 68, 0.90);
+    --nf-pill-fg: #ffffff;
+  }
+  .nf-card.type-warning {
+    --nf-col: #f59e0b;
+    --nf-bg: rgba(245, 158, 11, 0.16);
+    --nf-border: rgba(245, 158, 11, 0.36);
+    --nf-pill-bg: rgba(245, 158, 11, 0.92);
+    --nf-pill-fg: #271702;
+  }
+
+  /* Geometric icon container per notification type */
+  .nf-ico {
+    position: relative;
+    width: 34px;
+    height: 34px;
+    flex: none;
+    margin-top: 2px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--nf-bg);
+    border: 1px solid var(--nf-border);
+    border-radius: 8px;
+  }
+  .nf-card.type-success .nf-ico {
+    border: 0;
+    clip-path: polygon(25% 5%, 75% 5%, 100% 50%, 75% 95%, 25% 95%, 0% 50%);
+    background: var(--nf-col);
+  }
+  .nf-card.type-error .nf-ico {
+    border-radius: 50%;
+    background: var(--nf-col);
+    border: 0;
+  }
+  .nf-card.type-warning .nf-ico {
+    width: 28px;
+    height: 28px;
+    margin: 5px 3px 0;
+    border-radius: 6px;
+    background: var(--nf-col);
+    border: 0;
+    transform: rotate(45deg);
+  }
+  .nf-card.type-warning .nf-ico svg {
+    transform: rotate(-45deg);
+  }
+  .nf-ico svg {
+    width: 17px;
+    height: 17px;
+    display: block;
+  }
+
+  .nf-body {
+    flex: 1;
+    min-width: 0;
+  }
+  .nf-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 3px;
+  }
+  .nf-title {
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.55px;
+    text-transform: uppercase;
+    color: #f8fafc;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .nf-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 8.5px;
+    font-weight: 800;
+    letter-spacing: 0.45px;
+    text-transform: uppercase;
+    flex: none;
+  }
+  .nf-tag .hash {
+    color: rgba(203, 213, 225, 0.55);
+  }
+  .nf-tag .pill {
+    padding: 2px 6px;
+    border-radius: 3px;
+    background: var(--nf-pill-bg);
+    color: var(--nf-pill-fg);
+  }
+  .nf-msg {
+    font-size: 10.5px;
+    line-height: 1.32;
+    color: #cbd5e1;
+    word-break: break-word;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  /* Futuristic dotted rail + running progress bar */
+  .nf-dots {
+    position: absolute;
+    left: 14px;
+    right: 11px;
+    bottom: 6px;
+    height: 2px;
+    background: repeating-linear-gradient(90deg, rgba(255,255,255,0.22) 0 2px, transparent 2px 7px);
+  }
+  .nf-bar-wrap {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    background: rgba(255, 255, 255, 0.08);
+  }
+  .nf-bar {
+    height: 100%;
+    width: 100%;
+    background: var(--nf-col);
+    transform-origin: left center;
+    transform: scaleX(1);
+    animation: nfProgress linear forwards;
+  }
+  @keyframes nfProgress {
+    from { transform: scaleX(1); }
+    to   { transform: scaleX(0); }
+  }
+
+  /* ---- ItemBox Notifications (Bottom-Center) ---- */
+  #itembox-root {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    z-index: 55;
+    pointer-events: none;
+  }
+
+  .ib-card {
+    --ib-col: #10b981;
+    position: relative;
+    width: 84px;
+    padding: 5px 6px 8px;
+    border-radius: 6px;
+    background: rgba(13, 17, 23, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow: hidden;
+    transform: translate3d(0, 14px, 0) scale(0.94);
+    opacity: 0;
+    transition: transform 190ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+    contain: layout style paint;
+  }
+  .ib-card.show {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+  .ib-card.hide {
+    transform: translate3d(0, 10px, 0) scale(0.92);
+    opacity: 0;
+  }
+  .ib-card.act-removed { --ib-col: #ef4444; }
+  .ib-card.act-used    { --ib-col: #f59e0b; }
+  .ib-card.act-item    { --ib-col: #38bdf8; }
+
+  .ib-card::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 2.5px;
+    background: var(--ib-col);
+  }
+  .ib-top {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 7.5px;
+    font-weight: 800;
+    letter-spacing: 0.3px;
+    margin-bottom: 3px;
+  }
+  .ib-act {
+    color: var(--ib-col);
+    text-transform: uppercase;
+  }
+  .ib-qty {
+    color: #f8fafc;
+    font-variant-numeric: tabular-nums;
+  }
+  .ib-img-wrap {
+    width: 48px;
+    height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 2px 0 3px;
+  }
+  .ib-img-wrap img {
+    max-width: 46px;
+    max-height: 46px;
+    object-fit: contain;
+    display: block;
+  }
+  .ib-img-wrap svg {
+    width: 30px;
+    height: 30px;
+    fill: var(--ib-col);
+    opacity: 0.9;
+  }
+  .ib-name {
+    width: 100%;
+    text-align: center;
+    font-size: 8.5px;
+    font-weight: 800;
+    letter-spacing: 0.35px;
+    text-transform: uppercase;
+    color: #e2e8f0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ib-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2.5px;
+    background: var(--ib-col);
+    transform-origin: left center;
+    animation: nfProgress linear forwards;
+  }
+</style>
+</head>
+<body>
+
+<div id="notif-root"></div>
+<div id="itembox-root"></div>
+
+<div id="hud-root">
+
+  <!-- MIDDLE SPEEDOMETER -->
+  <div id="speedo">
+    <svg id="speedo-svg" viewBox="0 0 360 322" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <radialGradient id="dialBg" cx="50%" cy="42%" r="60%">
+          <stop offset="0%" stop-color="#0d3d56" stop-opacity="0.93"/>
+          <stop offset="68%" stop-color="#062231" stop-opacity="0.95"/>
+          <stop offset="100%" stop-color="#03131d" stop-opacity="0.97"/>
+        </radialGradient>
+        <path id="rpmLabelPath" d="M 129.1 222.5 A 76 76 0 0 1 104.2 171.3"/>
+      </defs>
+
+      <!-- Main circular dial -->
+      <circle cx="180" cy="166" r="122" fill="url(#dialBg)" stroke="#020c13" stroke-width="3"/>
+      <circle cx="180" cy="166" r="118" fill="none" stroke="rgba(255,255,255,0.045)" stroke-width="1"/>
+
+      <!-- Curved RPM track & active fill (JS sets precise arc geometry once) -->
+      <path id="rpm-track" class="arc-rpm-track"/>
+      <path id="rpm-fill" class="arc-rpm-fill"/>
+
+      <!-- Ticks and numerals container (populated once on load) -->
+      <g id="rpm-marks"></g>
+
+      <!-- "x 1000 RPM" curved label -->
+      <text class="rpm-sublabel"><textPath href="#rpmLabelPath" startOffset="50%" text-anchor="middle">x 1000 RPM</textPath></text>
+
+      <!-- Left outer Fuel arc + fuel pump icon -->
+      <path id="fuel-track" class="arc-side-track"/>
+      <path id="fuel-fill" class="arc-side-fill"/>
+      <g id="icon-fuel" class="side-icon" transform="translate(51, 86) scale(0.76)">
+        <path d="M5 2h10a2 2 0 0 1 2 2v17h1v2H2v-2h1V4a2 2 0 0 1 2-2zm1 3v5h8V5H6zm11 5h1.5A2.5 2.5 0 0 1 21 12.5V17a1 1 0 0 0 2 0v-5.5l-2.3-2.3 1.4-1.4 3.3 3.3c.38.38.6.9.6 1.44V17a3 3 0 0 1-6 0v-4.5a.5.5 0 0 0-.5-.5H17v-2z"/>
+      </g>
+
+      <!-- Right outer Engine Health arc + engine icon -->
+      <path id="eng-track" class="arc-side-track"/>
+      <path id="eng-fill" class="arc-side-fill"/>
+      <g id="icon-eng" class="side-icon" transform="translate(291, 87) scale(0.78)">
+        <path d="M7 4v2h3v2H7l-2 2v3H3v-3H1v8h2v-3h2v3h3l2 2h8v-4h2v3h3V9h-3v3h-2V8h-6V6h3V4H7zm2 6h7v6h-4.8L9 14v-4z"/>
+      </g>
+    </svg>
+
+    <div id="speedo-center">
+      <div id="gear-pill">N</div>
+      <div id="speed-val">0</div>
+      <div id="speed-unit">KM/H</div>
+      <div id="odo-row">
+        <!-- Lock mini indicator -->
+        <svg id="ind-lock" class="mini-ind" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M17 9h-1V7a4 4 0 0 0-8 0v2H7a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2zm-7-2a2 2 0 1 1 4 0v2h-4V7z"/>
+        </svg>
+        <div id="odo-pill"><span id="odo-num">000000</span><span id="odo-unit">KM</span></div>
+        <!-- Seatbelt mini indicator -->
+        <svg id="ind-belt" class="mini-ind" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6zm6.7 9.3-1.4-1.4-5.9 5.9-3.6-3.6a2 2 0 0 0-2.8 0L4 13.2 8.8 18l-1.5 1.5 1.4 1.4 1.5-1.5 1.2 1.2 1.4-1.4-1.2-1.2 7.1-6.7z"/>
+        </svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM-RIGHT STATUS BADGES -->
+  <div id="status-wrap">
+    <!-- Optional Stress badge: hidden when stress == 0 so normal view is exact 2x2 -->
+    <div id="badge-stress" class="stat-badge">
+      <svg class="ring" viewBox="0 0 42 42">
+        <circle class="stat-track" cx="21" cy="21" r="18"/>
+        <circle id="ring-stress" class="stat-fill" cx="21" cy="21" r="18"/>
+      </svg>
+      <svg class="stat-icon" viewBox="0 0 24 24">
+        <path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/>
+      </svg>
+    </div>
+
+    <div id="status-grid">
+      <!-- Armor (top-left: teal shield) -->
+      <div id="badge-armor" class="stat-badge">
+        <svg class="ring" viewBox="0 0 52 52">
+          <circle class="stat-track" cx="26" cy="26" r="22.5"/>
+          <circle id="ring-armor" class="stat-fill" cx="26" cy="26" r="22.5"/>
+        </svg>
+        <svg class="stat-icon" viewBox="0 0 24 24">
+          <path d="M12 2 4 5v6.1c0 5.05 3.41 9.76 8 10.9 4.59-1.14 8-5.85 8-10.9V5l-8-3z"/>
+        </svg>
+      </div>
+
+      <!-- Health (top-right: coral heart) -->
+      <div id="badge-health" class="stat-badge">
+        <svg class="ring" viewBox="0 0 52 52">
+          <circle class="stat-track" cx="26" cy="26" r="22.5"/>
+          <circle id="ring-health" class="stat-fill" cx="26" cy="26" r="22.5"/>
+        </svg>
+        <svg class="stat-icon" viewBox="0 0 24 24">
+          <path d="M12 21.35 10.55 20.03C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+        </svg>
+      </div>
+
+      <!-- Hunger (bottom-left: amber fork & knife) -->
+      <div id="badge-hunger" class="stat-badge">
+        <svg class="ring" viewBox="0 0 52 52">
+          <circle class="stat-track" cx="26" cy="26" r="22.5"/>
+          <circle id="ring-hunger" class="stat-fill" cx="26" cy="26" r="22.5"/>
+        </svg>
+        <svg class="stat-icon" viewBox="0 0 24 24">
+          <path d="M7 2v7a2 2 0 0 1-1.5 1.94V22h-2V10.94A2 2 0 0 1 2 9V2h1.5v5h1V2H6v5h1V2h1.5zm10.5 0C15 2 14 4.5 14 8.5V14h2.5v8h2V2h-1z"/>
+        </svg>
+      </div>
+
+      <!-- Thirst (bottom-right: blue water bottle) -->
+      <div id="badge-thirst" class="stat-badge">
+        <svg class="ring" viewBox="0 0 52 52">
+          <circle class="stat-track" cx="26" cy="26" r="22.5"/>
+          <circle id="ring-thirst" class="stat-fill" cx="26" cy="26" r="22.5"/>
+        </svg>
+        <svg class="stat-icon" viewBox="0 0 24 24">
+          <path d="M9 2h6v2.2h-1.2V6c1.5.5 2.7 1.85 2.7 3.55v10.2A2.25 2.25 0 0 1 14.25 22h-4.5a2.25 2.25 0 0 1-2.25-2.25V9.55C7.5 7.85 8.7 6.5 10.2 6V4.2H9V2zm.5 9.2v2.2h5v-2.2h-5zm0 4v2.2h5v-2.2h-5z"/>
+        </svg>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const CX = 180, CY = 166;
+  const RING_CIRC = 2 * Math.PI * 22.5;   // 141.3717
+  const STRESS_CIRC = 2 * Math.PI * 18;   // 113.0973
+
+  const el = {
+    root:       document.getElementById('hud-root'),
+    speedo:     document.getElementById('speedo'),
+    rpmTrack:   document.getElementById('rpm-track'),
+    rpmFill:    document.getElementById('rpm-fill'),
+    rpmMarks:   document.getElementById('rpm-marks'),
+    fuelTrack:  document.getElementById('fuel-track'),
+    fuelFill:   document.getElementById('fuel-fill'),
+    engTrack:   document.getElementById('eng-track'),
+    engFill:    document.getElementById('eng-fill'),
+    iconFuel:   document.getElementById('icon-fuel'),
+    iconEng:    document.getElementById('icon-eng'),
+    gearPill:   document.getElementById('gear-pill'),
+    speedVal:   document.getElementById('speed-val'),
+    speedUnit:  document.getElementById('speed-unit'),
+    odoNum:     document.getElementById('odo-num'),
+    odoUnit:    document.getElementById('odo-unit'),
+    indLock:    document.getElementById('ind-lock'),
+    indBelt:    document.getElementById('ind-belt'),
+    ringArmor:  document.getElementById('ring-armor'),
+    ringHealth: document.getElementById('ring-health'),
+    ringHunger: document.getElementById('ring-hunger'),
+    ringThirst: document.getElementById('ring-thirst'),
+    ringStress: document.getElementById('ring-stress'),
+    badgeHealth: document.getElementById('badge-health'),
+    badgeHunger: document.getElementById('badge-hunger'),
+    badgeThirst: document.getElementById('badge-thirst'),
+    badgeStress: document.getElementById('badge-stress'),
+  };
+
+  function polar(r, deg) {
+    const rad = (deg * Math.PI) / 180;
+    return [CX + r * Math.cos(rad), CY + r * Math.sin(rad)];
+  }
+
+  function arcPath(r, startDeg, endDeg, sweepCW) {
+    const [x1, y1] = polar(r, startDeg);
+    const [x2, y2] = polar(r, endDeg);
+    const delta = sweepCW
+      ? ((endDeg - startDeg) % 360 + 360) % 360
+      : ((startDeg - endDeg) % 360 + 360) % 360;
+    const largeArc = delta > 180 ? 1 : 0;
+    return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 ${largeArc} ${sweepCW ? 1 : 0} ${x2.toFixed(2)} ${y2.toFixed(2)}`;
+  }
+
+  function arcLength(r, sweepDeg) {
+    return (2 * Math.PI * r * Math.abs(sweepDeg)) / 360;
+  }
+
+  // ---- Build gauge geometry once on startup ----
+  // RPM arc: 138° -> 402° (264° clockwise sweep) so 5 sits cleanly at 270° (top center)
+  const RPM_R = 104;
+  const RPM_START = 138;
+  const RPM_SWEEP = 264;
+  const RPM_LEN = arcLength(RPM_R, RPM_SWEEP);
+  const rpmD = arcPath(RPM_R, RPM_START, RPM_START + RPM_SWEEP, true);
+  el.rpmTrack.setAttribute('d', rpmD);
+  el.rpmFill.setAttribute('d', rpmD);
+  el.rpmFill.style.strokeDasharray = RPM_LEN.toFixed(2);
+  el.rpmFill.style.strokeDashoffset = RPM_LEN.toFixed(2);
+
+  // Fuel outer arc (left side, fills upward from bottom-left 135° -> 203°)
+  const SIDE_R = 136;
+  const SIDE_SWEEP = 68;
+  const SIDE_LEN = arcLength(SIDE_R, SIDE_SWEEP);
+  const fuelD = arcPath(SIDE_R, 135, 203, true);
+  el.fuelTrack.setAttribute('d', fuelD);
+  el.fuelFill.setAttribute('d', fuelD);
+  el.fuelFill.style.strokeDasharray = SIDE_LEN.toFixed(2);
+  el.fuelFill.style.strokeDashoffset = '0';
+
+  // Engine outer arc (right side, fills upward from bottom-right 45° -> -23° CCW)
+  const engD = arcPath(SIDE_R, 45, 337, false);
+  el.engTrack.setAttribute('d', engD);
+  el.engFill.setAttribute('d', engD);
+  el.engFill.style.strokeDasharray = SIDE_LEN.toFixed(2);
+  el.engFill.style.strokeDashoffset = '0';
+
+  // RPM ticks & numerals 2..10 (matching image: 5 dead center top, 10 bottom right)
+  const frag = document.createDocumentFragment();
+  for (let n = 1; n <= 10; n++) {
+    const deg = 270 + (n - 5) * 26;
+    const [tx1, ty1] = polar(93.5, deg);
+    const [tx2, ty2] = polar(87.5, deg);
+    const tick = document.createElementNS(SVG_NS, 'line');
+    tick.setAttribute('x1', tx1.toFixed(2));
+    tick.setAttribute('y1', ty1.toFixed(2));
+    tick.setAttribute('x2', tx2.toFixed(2));
+    tick.setAttribute('y2', ty2.toFixed(2));
+    tick.setAttribute('class', n >= 9 ? 'rpm-tick red' : 'rpm-tick');
+    frag.appendChild(tick);
+
+    // Hide numeral "1" to leave crisp space for "x 1000 RPM" label like the reference image
+    if (n >= 2) {
+      const [lx, ly] = polar(76, deg);
+      const txt = document.createElementNS(SVG_NS, 'text');
+      txt.setAttribute('x', lx.toFixed(2));
+      txt.setAttribute('y', ly.toFixed(2));
+      txt.setAttribute('class', n >= 9 ? 'rpm-num red' : 'rpm-num');
+      txt.textContent = String(n);
+      frag.appendChild(txt);
+    }
+  }
+  el.rpmMarks.appendChild(frag);
+
+  // ---- Cached state (avoid redundant DOM writes) ----
+  const state = {
+    hudVisible: false,
+    speedoVisible: false,
+    hp: -1,
+    armor: -1,
+    hunger: -1,
+    thirst: -1,
+    stress: -1,
+    speed: -1,
+    rpm: -1,
+    gear: '',
+    fuel: -1,
+    vehHp: -1,
+    engine: -1,
+    locked: -1,
+    belt: -1,
+    odo: -1,
+    mph: -1,
+  };
+
+  function clamp(v, min, max) {
+    v = Number(v) || 0;
+    return v < min ? min : (v > max ? max : v);
+  }
+
+  function setRing(node, val, circ) {
+    node.style.strokeDashoffset = (circ * (1 - val / 100)).toFixed(2);
+  }
+
+  function setHudVisible(vis) {
+    const b = !!vis;
+    if (state.hudVisible === b) return;
+    state.hudVisible = b;
+    el.root.classList.toggle('visible', b);
+  }
+
+  function setSpeedoVisible(vis) {
+    const b = !!vis;
+    if (state.speedoVisible === b) return;
+    state.speedoVisible = b;
+    el.speedo.classList.toggle('visible', b);
+  }
+
+  function updateStats(hp, armor, hunger, thirst, stress) {
+    hp = clamp(hp, 0, 100);
+    armor = clamp(armor, 0, 100);
+    hunger = clamp(hunger, 0, 100);
+    thirst = clamp(thirst, 0, 100);
+    stress = clamp(stress, 0, 100);
+
+    if (state.hp !== hp) {
+      state.hp = hp;
+      setRing(el.ringHealth, hp, RING_CIRC);
+      el.badgeHealth.classList.toggle('low', hp > 0 && hp <= 20);
+    }
+    if (state.armor !== armor) {
+      state.armor = armor;
+      setRing(el.ringArmor, armor, RING_CIRC);
+    }
+    if (state.hunger !== hunger) {
+      state.hunger = hunger;
+      setRing(el.ringHunger, hunger, RING_CIRC);
+      el.badgeHunger.classList.toggle('low', hunger <= 20);
+    }
+    if (state.thirst !== thirst) {
+      state.thirst = thirst;
+      setRing(el.ringThirst, thirst, RING_CIRC);
+      el.badgeThirst.classList.toggle('low', thirst <= 20);
+    }
+    if (state.stress !== stress) {
+      state.stress = stress;
+      const showStress = stress > 0;
+      el.badgeStress.classList.toggle('active', showStress);
+      if (showStress) {
+        setRing(el.ringStress, stress, STRESS_CIRC);
+        el.badgeStress.classList.toggle('low', stress >= 80);
+      }
+    }
+  }
+
+  // gear: -1 = R, 0 = N, 1..6 = forward gears
+  function updateSpeedo(speed, rpm, gear, fuel, vehHp, engineOn, locked, belt, odo, isMph) {
+    speed = clamp(speed, 0, 999);
+    rpm = clamp(rpm, 0, 10000);
+    fuel = clamp(fuel, 0, 100);
+    vehHp = clamp(vehHp, 0, 100);
+    engineOn = engineOn ? 1 : 0;
+    locked = locked ? 1 : 0;
+    belt = belt ? 1 : 0;
+    isMph = isMph ? 1 : 0;
+    odo = Math.max(0, Math.floor(Number(odo) || 0));
+
+    if (state.speed !== speed) {
+      state.speed = speed;
+      el.speedVal.textContent = String(speed);
+    }
+
+    if (state.rpm !== rpm) {
+      state.rpm = rpm;
+      el.rpmFill.style.strokeDashoffset = (RPM_LEN * (1 - rpm / 10000)).toFixed(2);
+      el.rpmFill.classList.toggle('warn', rpm >= 8000 && rpm < 9000);
+      el.rpmFill.classList.toggle('red', rpm >= 9000);
+    }
+
+    const gearTxt = gear < 0 ? 'R' : (gear === 0 ? 'N' : String(gear));
+    if (state.gear !== gearTxt || state.engine !== engineOn) {
+      state.gear = gearTxt;
+      el.gearPill.textContent = gearTxt;
+      el.gearPill.classList.toggle('reverse', gear < 0 && engineOn === 1);
+      el.gearPill.classList.toggle('off', engineOn === 0);
+    }
+
+    if (state.fuel !== fuel) {
+      state.fuel = fuel;
+      el.fuelFill.style.strokeDashoffset = (SIDE_LEN * (1 - fuel / 100)).toFixed(2);
+      const isLow = fuel <= 15;
+      const isWarn = fuel > 15 && fuel <= 25;
+      el.fuelFill.classList.toggle('low', isLow);
+      el.fuelFill.classList.toggle('warn', isWarn);
+      el.iconFuel.classList.toggle('low', isLow);
+      el.iconFuel.classList.toggle('warn', isWarn);
+    }
+
+    if (state.vehHp !== vehHp || state.engine !== engineOn) {
+      state.vehHp = vehHp;
+      el.engFill.style.strokeDashoffset = (SIDE_LEN * (1 - vehHp / 100)).toFixed(2);
+      const isLow = vehHp <= 25;
+      const isWarn = vehHp > 25 && vehHp <= 50;
+      el.engFill.classList.toggle('low', isLow);
+      el.engFill.classList.toggle('warn', isWarn);
+      el.iconEng.classList.toggle('off', engineOn === 0);
+      el.iconEng.classList.toggle('low', engineOn === 1 && isLow);
+      el.iconEng.classList.toggle('warn', engineOn === 1 && isWarn);
+    }
+
+    state.engine = engineOn;
+
+    if (state.locked !== locked) {
+      state.locked = locked;
+      el.indLock.classList.toggle('locked', locked === 1);
+    }
+
+    if (state.belt !== belt) {
+      state.belt = belt;
+      el.indBelt.classList.toggle('active', belt === 1);
+    }
+
+    if (state.mph !== isMph) {
+      state.mph = isMph;
+      el.speedUnit.textContent = isMph ? 'MPH' : 'KM/H';
+      el.odoUnit.textContent = isMph ? 'MI' : 'KM';
+    }
+
+    if (state.odo !== odo) {
+      state.odo = odo;
+      el.odoNum.textContent = String(odo % 1000000).padStart(6, '0');
+    }
+  }
+
+  // ---- Modern Notifications & ItemBox ----
+  const notifRoot = document.getElementById('notif-root');
+  const itemboxRoot = document.getElementById('itembox-root');
+  const MAX_NOTIFS = 4;
+  const MAX_ITEMBOX = 5;
+
+  const MODEL_IMG_MAP = {
+    1212: 'money',
+    19570: 'Air',
+    19571: 'Air',
+    11736: 'Medkit',
+    11738: 'Medkit',
+    1578: 'weed',
+    1575: 'meth',
+    1279: 'cocaine',
+    1650: 'jerrycan',
+    2703: 'burger',
+    2880: 'burger',
+    19873: 'paperbag',
+    3026: 'paperbag',
+    19574: 'bandage',
+    18867: 'phone',
+    19942: 'radio',
+    19515: 'armour',
+    1242: 'armour'
+  };
+
+  function getNotifSvg(type) {
+    if (type === 'success') {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="#052e16" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 12.5 10 17.5 19 7.5"/></svg>';
+    }
+    if (type === 'error') {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round"><line x1="6.5" y1="6.5" x2="17.5" y2="17.5"/><line x1="17.5" y1="6.5" x2="6.5" y2="17.5"/></svg>';
+    }
+    if (type === 'warning') {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="#271702" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.5l8 14H4l8-14z"/><line x1="12" y1="10" x2="12" y2="13.5"/><circle cx="12" cy="16.2" r="0.7" fill="#271702"/></svg>';
+    }
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 17h9a3.5 3.5 0 0 0 .5-6.96A5.5 5.5 0 0 0 6.3 9.2 3.2 3.2 0 0 0 7.5 17z"/></svg>';
+  }
+
+  function removeElSmooth(node) {
+    if (!node || !node.parentNode) return;
+    node.classList.remove('show');
+    node.classList.add('hide');
+    setTimeout(() => { if (node.parentNode) node.parentNode.removeChild(node); }, 230);
+  }
+
+  function pushNotify(type, title, message, tag, durationMs) {
+    const t = ['info', 'success', 'error', 'warning'].includes(String(type).toLowerCase())
+      ? String(type).toLowerCase()
+      : 'info';
+    const ms = Math.max(1500, Math.min(12000, Number(durationMs) || 4500));
+
+    while (notifRoot.children.length >= MAX_NOTIFS) {
+      notifRoot.removeChild(notifRoot.firstChild);
+    }
+
+    const card = document.createElement('div');
+    card.className = 'nf-card type-' + t;
+
+    const ico = document.createElement('div');
+    ico.className = 'nf-ico';
+    ico.innerHTML = getNotifSvg(t);
+
+    const body = document.createElement('div');
+    body.className = 'nf-body';
+
+    const head = document.createElement('div');
+    head.className = 'nf-head';
+
+    const titleEl = document.createElement('div');
+    titleEl.className = 'nf-title';
+    titleEl.textContent = String(title || 'INFORMATION');
+
+    const tagEl = document.createElement('div');
+    tagEl.className = 'nf-tag';
+    const hash = document.createElement('span');
+    hash.className = 'hash';
+    hash.textContent = '#';
+    const pill = document.createElement('span');
+    pill.className = 'pill';
+    pill.textContent = String(tag || 'SERVER');
+    tagEl.appendChild(hash);
+    tagEl.appendChild(pill);
+
+    head.appendChild(titleEl);
+    head.appendChild(tagEl);
+
+    const msgEl = document.createElement('div');
+    msgEl.className = 'nf-msg';
+    msgEl.textContent = String(message || '');
+
+    body.appendChild(head);
+    body.appendChild(msgEl);
+
+    const dots = document.createElement('div');
+    dots.className = 'nf-dots';
+
+    const barWrap = document.createElement('div');
+    barWrap.className = 'nf-bar-wrap';
+    const bar = document.createElement('div');
+    bar.className = 'nf-bar';
+    bar.style.animationDuration = ms + 'ms';
+    barWrap.appendChild(bar);
+
+    card.appendChild(ico);
+    card.appendChild(body);
+    card.appendChild(dots);
+    card.appendChild(barWrap);
+
+    notifRoot.appendChild(card);
+    requestAnimationFrame(() => card.classList.add('show'));
+    setTimeout(() => removeElSmooth(card), ms);
+  }
+
+  function guessItemImage(name, imgStem, model) {
+    if (imgStem) return String(imgStem);
+    const m = Number(model) || 0;
+    if (MODEL_IMG_MAP[m]) return MODEL_IMG_MAP[m];
+    const low = String(name || '').toLowerCase();
+    if (low.includes('cash') || low.includes('money') || low.includes('uang')) return low.includes('dirty') || low.includes('kotor') ? 'black_money' : 'money';
+    if (low.includes('air') || low.includes('water') || low.includes('minum')) return 'Air';
+    if (low.includes('med') || low.includes('p3k')) return 'Medkit';
+    if (low.includes('perban') || low.includes('band')) return 'bandage';
+    if (low.includes('lockpick')) return 'lockpick';
+    if (low.includes('kevlar') || low.includes('armor') || low.includes('vest')) return 'armour';
+    if (low.includes('marijuana') || low.includes('ganja') || low.includes('weed')) return 'weed';
+    if (low.includes('sabu') || low.includes('meth')) return 'meth';
+    if (low.includes('burger')) return 'burger';
+    if (low.includes('phone') || low.includes('hp')) return 'phone';
+    if (low.includes('radio')) return 'radio';
+    return 'paperbag';
+  }
+
+  function pushItemBox(name, action, qty, imgStem, model, durationMs) {
+    const act = String(action || 'ITEM').toUpperCase();
+    const actCls = act === 'REMOVED' ? 'act-removed' : (act === 'USED' ? 'act-used' : (act === 'RECEIVED' ? 'act-received' : 'act-item'));
+    const ms = Math.max(1800, Math.min(9000, Number(durationMs) || 4000));
+
+    while (itemboxRoot.children.length >= MAX_ITEMBOX) {
+      itemboxRoot.removeChild(itemboxRoot.firstChild);
+    }
+
+    const card = document.createElement('div');
+    card.className = 'ib-card ' + actCls;
+
+    const top = document.createElement('div');
+    top.className = 'ib-top';
+    const actEl = document.createElement('span');
+    actEl.className = 'ib-act';
+    actEl.textContent = act;
+    const qtyEl = document.createElement('span');
+    qtyEl.className = 'ib-qty';
+    qtyEl.textContent = String(qty || '1x');
+    top.appendChild(actEl);
+    top.appendChild(qtyEl);
+
+    const imgWrap = document.createElement('div');
+    imgWrap.className = 'ib-img-wrap';
+    const stem = guessItemImage(name, imgStem, model);
+    const img = document.createElement('img');
+    img.src = 'http://cef/as_inventory/images/' + encodeURIComponent(stem) + '.png';
+    img.alt = '';
+    img.onerror = function() {
+      imgWrap.innerHTML = '<svg viewBox="0 0 24 24"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8zm-9 3.3L5.6 7.8 12 4.3l6.4 3.5L12 11.3z"/></svg>';
+    };
+    imgWrap.appendChild(img);
+
+    const nameEl = document.createElement('div');
+    nameEl.className = 'ib-name';
+    nameEl.textContent = String(name || 'ITEM');
+
+    const bar = document.createElement('div');
+    bar.className = 'ib-bar';
+    bar.style.animationDuration = ms + 'ms';
+
+    card.appendChild(top);
+    card.appendChild(imgWrap);
+    card.appendChild(nameEl);
+    card.appendChild(bar);
+
+    itemboxRoot.appendChild(card);
+    requestAnimationFrame(() => card.classList.add('show'));
+    setTimeout(() => removeElSmooth(card), ms);
+  }
+
+  // ---- Wire omp-cef bridge ----
+  if (window.cef && typeof window.cef.on === 'function') {
+    window.cef.on('hud:visible', setHudVisible);
+    window.cef.on('hud:speedoVisible', setSpeedoVisible);
+    window.cef.on('hud:stats', updateStats);
+    window.cef.on('hud:speedo', updateSpeedo);
+    window.cef.on('hud:notify', pushNotify);
+    window.cef.on('hud:itembox', pushItemBox);
+    if (typeof window.cef.emit === 'function') {
+      window.cef.emit('hud:ready');
+    }
+  } else {
+    // Standalone browser preview mode (matches uploaded reference images)
+    setHudVisible(true);
+    setSpeedoVisible(true);
+    updateStats(82, 74, 65, 58, 0);
+    updateSpeedo(30, 3200, 2, 78, 86, 1, 0, 1, 768, 1);
+    pushNotify('info', 'INFORMATION', 'Selamat datang di Nexora Roleplay.', 'SERVER', 9000);
+    pushNotify('success', 'SUCCESS', 'Gaji masuk ke rekening bank Anda.', 'BANK', 9000);
+    pushNotify('error', 'ERROR', 'Saldo Anda tidak mencukupi untuk transaksi.', 'PURCHASE', 9000);
+    pushNotify('warning', 'WARNING', 'Bahan bakar kendaraan hampir habis.', 'WARNING', 9000);
+    pushItemBox('Water', 'RECEIVED', '2x', 'Air', 19570, 9000);
+    pushItemBox('Medkit', 'REMOVED', '1x', 'Medkit', 11736, 9000);
+  }
+})();
+</script>
+</body>
+</html>

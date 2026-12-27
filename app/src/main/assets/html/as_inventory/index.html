@@ -1,0 +1,822 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nexora Inventory</title>
+<style>
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: transparent !important;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    color: #f1f5f9;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #inv-root {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    padding: 24px;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 150ms ease, visibility 150ms ease;
+    background: rgba(3, 7, 12, 0.36);
+  }
+  #inv-root.visible {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+  }
+
+  /* Panels — zero backdrop-filter blur for instant 60fps in omp-cef */
+  .inv-panel {
+    width: 440px;
+    max-width: 38vw;
+    background: rgba(14, 17, 23, 0.93);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 12px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .inv-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .inv-title {
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: #e2e8f0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .inv-weight-txt {
+    font-size: 11px;
+    font-weight: 700;
+    color: #94a3b8;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .inv-wbar {
+    height: 4px;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+  }
+  .inv-wbar-fill {
+    height: 100%;
+    width: 0%;
+    background: #10b981;
+    transition: width 160ms ease, background-color 160ms ease;
+  }
+  .inv-wbar-fill.warn { background: #f59e0b; }
+  .inv-wbar-fill.full { background: #ef4444; }
+
+  .inv-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 5px;
+    max-height: 400px;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+  .inv-grid::-webkit-scrollbar { width: 4px; }
+  .inv-grid::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.16); border-radius: 99px; }
+
+  .slot {
+    position: relative;
+    aspect-ratio: 1 / 1.06;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+    padding: 4px 3px 3px;
+    cursor: default;
+    transition: border-color 90ms ease, background-color 90ms ease;
+    overflow: hidden;
+    contain: layout style paint;
+  }
+  .slot.has-item {
+    cursor: grab;
+    background: rgba(255, 255, 255, 0.06);
+  }
+  .slot.has-item:hover {
+    border-color: rgba(56, 189, 248, 0.55);
+    background: rgba(56, 189, 248, 0.10);
+  }
+  .slot.selected {
+    border-color: #10b981 !important;
+    background: rgba(16, 185, 129, 0.16) !important;
+  }
+  .slot.drop-hover {
+    border-color: #facc15 !important;
+    background: rgba(250, 204, 21, 0.14) !important;
+  }
+  .slot.dragging-src {
+    opacity: 0.35;
+  }
+
+  .slot-top {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 9px;
+    line-height: 1;
+    pointer-events: none;
+  }
+  .slot-num {
+    color: #94a3b8;
+    font-weight: 700;
+    background: rgba(0, 0, 0, 0.45);
+    border-radius: 3px;
+    padding: 1px 3px;
+  }
+  .slot-meta {
+    color: #cbd5e1;
+    font-weight: 600;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .slot-img {
+    width: 44px;
+    height: 44px;
+    object-fit: contain;
+    pointer-events: none;
+    -webkit-user-drag: none;
+    display: block;
+    margin: auto 0;
+  }
+  .slot-fallback {
+    width: 30px;
+    height: 30px;
+    fill: rgba(148, 163, 184, 0.75);
+    pointer-events: none;
+    margin: auto 0;
+  }
+  .slot-name {
+    width: 100%;
+    text-align: center;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.25px;
+    text-transform: uppercase;
+    color: #cbd5e1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
+  }
+
+  /* Middle controls */
+  .inv-ctrl {
+    width: 122px;
+    flex: none;
+    background: rgba(14, 17, 23, 0.93);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 12px;
+    padding: 12px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .inv-qty {
+    width: 100%;
+    text-align: center;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 8px;
+    color: #f8fafc;
+    font-size: 14px;
+    font-weight: 700;
+    padding: 9px 6px;
+    outline: none;
+  }
+  .inv-qty:focus { border-color: #38bdf8; }
+  .inv-qty::-webkit-inner-spin-button,
+  .inv-qty::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+  .inv-btn {
+    width: 100%;
+    padding: 9px 8px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    background: rgba(255, 255, 255, 0.05);
+    color: #e2e8f0;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background-color 110ms ease, border-color 110ms ease;
+  }
+  .inv-btn:hover { background: rgba(255, 255, 255, 0.12); }
+  .inv-btn:active { background: rgba(255, 255, 255, 0.06); }
+  .inv-btn.primary { border-color: rgba(16, 185, 129, 0.45); color: #6ee7b7; }
+  .inv-btn.danger  { border-color: rgba(239, 68, 68, 0.40); color: #fca5a5; }
+  .inv-hint {
+    font-size: 9px;
+    line-height: 1.3;
+    color: #64748b;
+    text-align: center;
+    margin-top: 2px;
+  }
+
+  /* Drag ghost — strictly pointer-events: none + GPU translate3d */
+  #drag-ghost {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 68px;
+    height: 68px;
+    pointer-events: none !important;
+    z-index: 9999;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(15, 23, 42, 0.82);
+    border: 1.5px solid #38bdf8;
+    border-radius: 10px;
+    will-change: transform;
+  }
+  #drag-ghost img {
+    width: 50px;
+    height: 50px;
+    object-fit: contain;
+    pointer-events: none;
+  }
+
+  /* Context menu */
+  #ctx-menu {
+    position: fixed;
+    z-index: 9000;
+    display: none;
+    min-width: 132px;
+    background: rgba(15, 20, 28, 0.96);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 8px;
+    padding: 5px;
+    flex-direction: column;
+    gap: 2px;
+  }
+  #ctx-menu button {
+    width: 100%;
+    text-align: left;
+    padding: 7px 10px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: #e2e8f0;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  #ctx-menu button:hover { background: rgba(56, 189, 248, 0.18); color: #fff; }
+  #ctx-menu button.ctx-drop:hover { background: rgba(239, 68, 68, 0.24); color: #fecaca; }
+
+  #inv-toast {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 7px 14px;
+    border-radius: 8px;
+    background: rgba(15, 20, 28, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #f8fafc;
+    font-size: 11px;
+    font-weight: 700;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 160ms ease;
+    z-index: 9500;
+  }
+  #inv-toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<div id="inv-root">
+  <!-- Left: Player Inventory -->
+  <section class="inv-panel" id="panel-player">
+    <div class="inv-head">
+      <div class="inv-title" id="left-title">Inventory</div>
+      <div class="inv-weight-txt" id="left-weight">0.00/50KG</div>
+    </div>
+    <div class="inv-wbar"><div class="inv-wbar-fill" id="left-wbar"></div></div>
+    <div class="inv-grid" id="left-grid"></div>
+  </section>
+
+  <!-- Center: Actions -->
+  <aside class="inv-ctrl">
+    <input class="inv-qty" id="qty-input" type="number" min="0" value="0" placeholder="0">
+    <button class="inv-btn primary" id="btn-use" type="button">Use</button>
+    <button class="inv-btn" id="btn-give" type="button">Give</button>
+    <button class="inv-btn danger" id="btn-drop" type="button">Drop</button>
+    <button class="inv-btn" id="btn-close" type="button">Close</button>
+    <div class="inv-hint">Drag / klik-klik pindah<br>2× klik = Use<br>0 = semua stack</div>
+  </aside>
+
+  <!-- Right: Nearby Ground Items -->
+  <section class="inv-panel" id="panel-drop">
+    <div class="inv-head">
+      <div class="inv-title" id="right-title">Barang Sekitar</div>
+      <div class="inv-weight-txt" id="right-weight">0.00/100KG</div>
+    </div>
+    <div class="inv-wbar"><div class="inv-wbar-fill" id="right-wbar"></div></div>
+    <div class="inv-grid" id="right-grid"></div>
+  </section>
+</div>
+
+<div id="drag-ghost"></div>
+<div id="ctx-menu">
+  <button type="button" data-ctx="use">Use Item</button>
+  <button type="button" data-ctx="give">Give Nearby</button>
+  <button type="button" data-ctx="drop" class="ctx-drop">Drop Ground</button>
+</div>
+<div id="inv-toast"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const isCef = !!(window.cef && typeof window.cef.emit === 'function');
+  const FALLBACK_SVG = '<svg class="slot-fallback" viewBox="0 0 24 24"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8zm-9 3.3L5.6 7.8 12 4.3l6.4 3.5L12 11.3z"/></svg>';
+
+  const el = {
+    root: document.getElementById('inv-root'),
+    leftTitle: document.getElementById('left-title'),
+    leftWeight: document.getElementById('left-weight'),
+    leftWbar: document.getElementById('left-wbar'),
+    leftGrid: document.getElementById('left-grid'),
+    rightTitle: document.getElementById('right-title'),
+    rightWeight: document.getElementById('right-weight'),
+    rightWbar: document.getElementById('right-wbar'),
+    rightGrid: document.getElementById('right-grid'),
+    qty: document.getElementById('qty-input'),
+    btnUse: document.getElementById('btn-use'),
+    btnGive: document.getElementById('btn-give'),
+    btnDrop: document.getElementById('btn-drop'),
+    btnClose: document.getElementById('btn-close'),
+    ghost: document.getElementById('drag-ghost'),
+    ctx: document.getElementById('ctx-menu'),
+    toast: document.getElementById('inv-toast')
+  };
+
+  let state = {
+    left: { type: 'player', label: 'Inventory', slots: 20, weight: 0, maxWeight: 50000, items: new Map() },
+    right: { type: 'drop', label: 'Barang Sekitar', slots: 20, weight: 0, maxWeight: 100000, items: new Map() }
+  };
+
+  let selected = null;   // { side: 'player'|'drop', slot: number }
+  let ctxTarget = null;
+  let drag = null;       // { side, slot, item, startX, startY, active, hoverEl, srcEl }
+  let lastReqId = 1;
+  let busySwap = false;
+  let toastTimer = null;
+
+  function showToast(msg) {
+    el.toast.textContent = msg;
+    el.toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.toast.classList.remove('show'), 1800);
+  }
+
+  function safeParse(raw) {
+    if (!raw) return null;
+    if (typeof raw === 'object') return raw;
+    try { return JSON.parse(raw); } catch (_e) { return null; }
+  }
+
+  function emitCef(event, payload) {
+    if (!isCef) return;
+    if (payload === undefined) window.cef.emit(event);
+    else window.cef.emit(event, typeof payload === 'string' ? payload : JSON.stringify(payload));
+  }
+
+  function emitSwap(fromSide, fromSlot, toSide, toSlot, count) {
+    if (busySwap) return;
+    busySwap = true;
+    const reqId = 'sw_' + (lastReqId++);
+    const body = {
+      fromSlot,
+      toSlot,
+      fromType: fromSide,
+      toType: toSide,
+      count
+    };
+    if (isCef) {
+      window.cef.emit('inventory:swapItems', reqId, JSON.stringify(body));
+      // Safety unlock in case server drops callback
+      setTimeout(() => { busySwap = false; }, 1200);
+    } else {
+      busySwap = false;
+      localSwapPreview(fromSide, fromSlot, toSide, toSlot, count);
+    }
+  }
+
+  function localSwapPreview(fromSide, fromSlot, toSide, toSlot, count) {
+    const srcInv = fromSide === 'player' ? state.left : state.right;
+    const dstInv = toSide === 'player' ? state.left : state.right;
+    const a = srcInv.items.get(fromSlot);
+    if (!a) return;
+    const b = dstInv.items.get(toSlot);
+    if (fromSide === toSide && fromSlot === toSlot) return;
+    if (b) { dstInv.items.set(toSlot, { ...a, slot: toSlot }); srcInv.items.set(fromSlot, { ...b, slot: fromSlot }); }
+    else { dstInv.items.set(toSlot, { ...a, slot: toSlot }); srcInv.items.delete(fromSlot); }
+    renderAll();
+  }
+
+  function normalizeInventory(inv, fallbackType, fallbackLabel, fallbackMax) {
+    const map = new Map();
+    const list = Array.isArray(inv && inv.items) ? inv.items : [];
+    for (const it of list) {
+      if (it && it.name && Number(it.slot) >= 1) {
+        map.set(Number(it.slot), it);
+      }
+    }
+    return {
+      type: (inv && inv.type) || fallbackType,
+      label: (inv && inv.label) || fallbackLabel,
+      slots: Math.max(20, Math.min(35, Number(inv && inv.slots) || 20)),
+      weight: Number(inv && inv.weight) || 0,
+      maxWeight: Number(inv && inv.maxWeight) || fallbackMax,
+      items: map
+    };
+  }
+
+  function getImgSrc(item) {
+    const stem = (item && item.metadata && item.metadata.image) || 'paperbag';
+    return 'images/' + encodeURIComponent(stem) + '.png';
+  }
+
+  function fmtWeight(grams) {
+    const g = Number(grams) || 0;
+    if (g >= 1000) return (g / 1000).toFixed(2) + 'kg';
+    return Math.round(g) + 'g';
+  }
+
+  function getRequestedCount(item) {
+    const raw = parseInt(el.qty.value, 10);
+    const max = Number(item && item.count) || 1;
+    if (!raw || raw < 1) return max;
+    return Math.min(raw, max);
+  }
+
+  function renderPanel(inv, side, titleEl, weightEl, barEl, gridEl) {
+    titleEl.textContent = inv.label;
+    const curKg = (inv.weight / 1000).toFixed(2);
+    const maxKg = Math.round(inv.maxWeight / 1000);
+    weightEl.textContent = curKg + '/' + maxKg + 'KG';
+    const pct = inv.maxWeight > 0 ? Math.min(100, (inv.weight / inv.maxWeight) * 100) : 0;
+    barEl.style.width = pct.toFixed(1) + '%';
+    barEl.className = 'inv-wbar-fill' + (pct >= 90 ? ' full' : (pct >= 70 ? ' warn' : ''));
+
+    const frag = document.createDocumentFragment();
+    for (let s = 1; s <= inv.slots; s++) {
+      const item = inv.items.get(s);
+      const cell = document.createElement('div');
+      cell.className = 'slot' + (item ? ' has-item' : '');
+      cell.dataset.side = side;
+      cell.dataset.slot = String(s);
+      if (selected && selected.side === side && selected.slot === s && item) {
+        cell.classList.add('selected');
+      }
+
+      if (item) {
+        const top = document.createElement('div');
+        top.className = 'slot-top';
+        const num = document.createElement('span');
+        num.className = 'slot-num';
+        num.textContent = String(s);
+        const meta = document.createElement('span');
+        meta.className = 'slot-meta';
+        meta.textContent = fmtWeight(item.weight) + ' ' + item.count + 'x';
+        top.appendChild(num);
+        top.appendChild(meta);
+
+        const img = document.createElement('img');
+        img.className = 'slot-img';
+        img.src = getImgSrc(item);
+        img.draggable = false;
+        img.alt = '';
+        img.onerror = function() {
+          const tpl = document.createElement('template');
+          tpl.innerHTML = FALLBACK_SVG;
+          if (img.parentNode) img.parentNode.replaceChild(tpl.content.firstChild, img);
+        };
+
+        const name = document.createElement('div');
+        name.className = 'slot-name';
+        name.textContent = (item.metadata && item.metadata.label) || item.name;
+
+        cell.appendChild(top);
+        cell.appendChild(img);
+        cell.appendChild(name);
+      } else {
+        const top = document.createElement('div');
+        top.className = 'slot-top';
+        const num = document.createElement('span');
+        num.className = 'slot-num';
+        num.style.opacity = '0.45';
+        num.textContent = String(s);
+        top.appendChild(num);
+        cell.appendChild(top);
+      }
+      frag.appendChild(cell);
+    }
+    gridEl.innerHTML = '';
+    gridEl.appendChild(frag);
+  }
+
+  function renderAll() {
+    renderPanel(state.left, 'player', el.leftTitle, el.leftWeight, el.leftWbar, el.leftGrid);
+    renderPanel(state.right, 'drop', el.rightTitle, el.rightWeight, el.rightWbar, el.rightGrid);
+  }
+
+  function clearDrag() {
+    if (drag) {
+      if (drag.hoverEl) drag.hoverEl.classList.remove('drop-hover');
+      if (drag.srcEl) drag.srcEl.classList.remove('dragging-src');
+    }
+    drag = null;
+    el.ghost.style.display = 'none';
+    el.ghost.innerHTML = '';
+  }
+
+  function hideCtx() {
+    el.ctx.style.display = 'none';
+    ctxTarget = null;
+  }
+
+  function setVisible(vis) {
+    const show = !!vis;
+    clearDrag();
+    hideCtx();
+    selected = null;
+    el.root.classList.toggle('visible', show);
+  }
+
+  function closeInventory() {
+    setVisible(false);
+    emitCef('inventory:exit');
+  }
+
+  function doAction(action, target) {
+    const t = target || selected;
+    if (!t || t.side !== 'player') return showToast('Pilih item di Inventory dulu');
+    const item = state.left.items.get(t.slot);
+    if (!item) return;
+    const count = getRequestedCount(item);
+    hideCtx();
+    if (action === 'use') {
+      emitCef('inventory:useItem', { slot: t.slot, name: item.name, count: 1 });
+    } else if (action === 'give') {
+      emitCef('inventory:giveItem', { slot: t.slot, name: item.name, count });
+    } else if (action === 'drop') {
+      emitCef('inventory:dropItem', { slot: t.slot, name: item.name, count });
+    }
+  }
+
+  // ---- Bulletproof Pointer Drag & Click-to-Swap ----
+  el.root.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    if (!e.target.closest('#ctx-menu')) hideCtx();
+    const cell = e.target.closest('.slot');
+    if (!cell) return;
+    const side = cell.dataset.side;
+    const slot = Number(cell.dataset.slot);
+    const inv = side === 'player' ? state.left : state.right;
+    const item = inv.items.get(slot);
+    if (!item) return;
+
+    clearDrag();
+    drag = {
+      side, slot, item,
+      startX: e.clientX,
+      startY: e.clientY,
+      active: false,
+      hoverEl: null,
+      srcEl: cell
+    };
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    // Safety: if left mouse button is no longer pressed, drop/cancel immediately!
+    if ((e.buttons & 1) === 0) {
+      clearDrag();
+      return;
+    }
+    const dist = Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY);
+    if (!drag.active && dist >= 6) {
+      drag.active = true;
+      drag.srcEl.classList.add('dragging-src');
+      el.ghost.innerHTML = '';
+      const gi = document.createElement('img');
+      gi.src = getImgSrc(drag.item);
+      gi.onerror = () => { el.ghost.innerHTML = FALLBACK_SVG; };
+      el.ghost.appendChild(gi);
+      el.ghost.style.display = 'flex';
+    }
+    if (drag.active) {
+      el.ghost.style.transform = `translate3d(${e.clientX - 34}px, ${e.clientY - 34}px, 0)`;
+      const under = document.elementFromPoint(e.clientX, e.clientY);
+      const targetCell = under && under.closest ? under.closest('.slot') : null;
+      if (drag.hoverEl !== targetCell) {
+        if (drag.hoverEl) drag.hoverEl.classList.remove('drop-hover');
+        drag.hoverEl = targetCell;
+        if (targetCell) targetCell.classList.add('drop-hover');
+      }
+    }
+  });
+
+  function finishPointerUp(e) {
+    if (!drag) return;
+    const d = drag;
+    const wasActive = d.active;
+    clearDrag();
+
+    const under = document.elementFromPoint(e.clientX, e.clientY);
+    const targetCell = under && under.closest ? under.closest('.slot') : null;
+
+    if (wasActive) {
+      if (!targetCell) return;
+      const toSide = targetCell.dataset.side;
+      const toSlot = Number(targetCell.dataset.slot);
+      if (toSide === d.side && toSlot === d.slot) return;
+      const count = d.side === 'player' && toSide === 'player'
+        ? d.item.count
+        : getRequestedCount(d.item);
+      selected = null;
+      emitSwap(d.side, d.slot, toSide, toSlot, count);
+      return;
+    }
+
+    // Click (no drag): supports click-to-select & click-to-swap!
+    if (selected && (selected.side !== d.side || selected.slot !== d.slot)) {
+      const srcInv = selected.side === 'player' ? state.left : state.right;
+      const srcItem = srcInv.items.get(selected.slot);
+      if (srcItem) {
+        const count = selected.side === 'player' && d.side === 'player'
+          ? srcItem.count
+          : getRequestedCount(srcItem);
+        const sCopy = selected;
+        selected = null;
+        emitSwap(sCopy.side, sCopy.slot, d.side, d.slot, count);
+        return;
+      }
+    }
+    selected = { side: d.side, slot: d.slot };
+    renderAll();
+  }
+
+  window.addEventListener('pointerup', finishPointerUp);
+  window.addEventListener('mouseup', (e) => { if (drag && drag.active) finishPointerUp(e); });
+  window.addEventListener('pointercancel', clearDrag);
+  window.addEventListener('blur', clearDrag);
+
+  // Clicking an empty slot while an item is selected moves it there
+  el.root.addEventListener('click', (e) => {
+    const cell = e.target.closest('.slot');
+    if (!cell || !selected) return;
+    const toSide = cell.dataset.side;
+    const toSlot = Number(cell.dataset.slot);
+    const dstInv = toSide === 'player' ? state.left : state.right;
+    if (dstInv.items.has(toSlot)) return;
+    const srcInv = selected.side === 'player' ? state.left : state.right;
+    const srcItem = srcInv.items.get(selected.slot);
+    if (!srcItem) return;
+    const count = selected.side === 'player' && toSide === 'player'
+      ? srcItem.count
+      : getRequestedCount(srcItem);
+    const sCopy = selected;
+    selected = null;
+    emitSwap(sCopy.side, sCopy.slot, toSide, toSlot, count);
+  });
+
+  // Double-click quick Use
+  el.root.addEventListener('dblclick', (e) => {
+    const cell = e.target.closest('.slot.has-item');
+    if (!cell || cell.dataset.side !== 'player') return;
+    doAction('use', { side: 'player', slot: Number(cell.dataset.slot) });
+  });
+
+  // Right-click context menu
+  el.root.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    const cell = e.target.closest('.slot.has-item');
+    if (!cell || cell.dataset.side !== 'player') { hideCtx(); return; }
+    ctxTarget = { side: 'player', slot: Number(cell.dataset.slot) };
+    selected = ctxTarget;
+    el.ctx.style.display = 'flex';
+    el.ctx.style.left = Math.min(window.innerWidth - 145, e.clientX) + 'px';
+    el.ctx.style.top = Math.min(window.innerHeight - 120, e.clientY) + 'px';
+  });
+
+  el.ctx.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-ctx]');
+    if (btn && ctxTarget) doAction(btn.dataset.ctx, ctxTarget);
+  });
+
+  el.btnUse.onclick = () => doAction('use');
+  el.btnGive.onclick = () => doAction('give');
+  el.btnDrop.onclick = () => doAction('drop');
+  el.btnClose.onclick = closeInventory;
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' || e.key === 'Tab') {
+      if (drag) { clearDrag(); return; }
+      if (el.ctx.style.display === 'flex') { hideCtx(); return; }
+      if (el.root.classList.contains('visible')) {
+        e.preventDefault();
+        closeInventory();
+      }
+    }
+  });
+
+  // ---- Wire omp-cef events (100% compatible with nexora_inventory_cef.inc) ----
+  function applySetup(raw) {
+    const d = safeParse(raw);
+    if (!d) return;
+    clearDrag();
+    if (d.leftInventory) state.left = normalizeInventory(d.leftInventory, 'player', 'Inventory', 50000);
+    if (d.rightInventory) state.right = normalizeInventory(d.rightInventory, 'drop', 'Barang Sekitar', 100000);
+    renderAll();
+    setVisible(true);
+  }
+
+  function applyInit(raw) {
+    const d = safeParse(raw);
+    if (!d) return;
+    if (d.leftInventory) state.left = normalizeInventory(d.leftInventory, 'player', 'Inventory', 50000);
+    if (d.rightInventory) state.right = normalizeInventory(d.rightInventory, 'drop', 'Barang Sekitar', 100000);
+    renderAll();
+  }
+
+  function applyRefreshSlots(raw) {
+    const d = safeParse(raw);
+    if (!d || !Array.isArray(d.items)) return;
+    for (const entry of d.items) {
+      if (!entry || !entry.item) continue;
+      const inv = entry.inventory === 'drop' ? state.right : state.left;
+      const slot = Number(entry.item.slot);
+      if (slot < 1) continue;
+      if (entry.item.name) inv.items.set(slot, entry.item);
+      else inv.items.delete(slot);
+    }
+    renderAll();
+  }
+
+  if (isCef && window.cef && typeof window.cef.on === 'function') {
+    window.cef.on('inventory:init', applyInit);
+    window.cef.on('inventory:setupInventory', applySetup);
+    window.cef.on('inventory:refreshSlots', applyRefreshSlots);
+    window.cef.on('inventory:setInventoryVisible', setVisible);
+    window.cef.on('inventory:closeInventory', () => setVisible(false));
+    window.cef.on('inventory:callback', (_reqId, _res) => { busySwap = false; });
+    window.cef.emit('inventory:uiLoaded', '{}');
+  } else {
+    // Standalone browser preview
+    applySetup({
+      leftInventory: {
+        type: 'player', label: 'Steven Richard', slots: 20, weight: 1040, maxWeight: 50000,
+        items: [
+          { slot: 1, name: 'Smartphone', count: 1, weight: 200, metadata: { image: 'Smartphone', label: 'Smartphone' } },
+          { slot: 2, name: 'Martabak', count: 7, weight: 100, metadata: { image: 'pizza_ham_box', label: 'Martabak' } },
+          { slot: 3, name: 'Air Mineral', count: 3, weight: 250, metadata: { image: 'Air', label: 'Air Mineral' } }
+        ]
+      },
+      rightInventory: { type: 'drop', label: 'Barang Sekitar', slots: 20, weight: 0, maxWeight: 100000, items: [] }
+    });
+  }
+})();
+</script>
+</body>
+</html>
