@@ -1,6 +1,6 @@
 #include "../Client.h"
 #include "../Game/Game.h"
-#include "../net/NetGame.h"
+#include "../Net/NetGame.h"
 #include "UI.h"
 #include "../net/PlayerBubblePool.h"
 #include "../UI/SAMPWidgets/VoiceButton.h"
