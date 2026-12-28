@@ -4,7 +4,7 @@
 #include "../game/Util.h"
 #include "../game/Game.h"
 #include "../game/PlayerPed.h"
-#include "../net/NetGame.h"
+#include "../Net/NetGame.h"
 
 #include "SpeakerList.h"
 
