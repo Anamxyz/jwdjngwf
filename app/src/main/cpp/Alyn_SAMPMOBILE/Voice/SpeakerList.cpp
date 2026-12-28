@@ -1,9 +1,9 @@
 #include "../Client.h"
 #include "../UI/UI.h"
-#include "../game/Common.h"
-#include "../game/Util.h"
-#include "../game/Game.h"
-#include "../game/PlayerPed.h"
+#include "../Game/Common.h"
+#include "../Game/Util.h"
+#include "../Game/Game.h"
+#include "../Game/PlayerPed.h"
 #include "../Net/NetGame.h"
 
 #include "SpeakerList.h"
