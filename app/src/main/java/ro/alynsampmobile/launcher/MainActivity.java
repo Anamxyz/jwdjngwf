@@ -36,6 +36,7 @@ import ro.alynsampmobile.launcher.ui.fragment.InformationPageFragment;
 import ro.alynsampmobile.launcher.ui.fragment.ServersPageFragment;
 import ro.alynsampmobile.launcher.ui.fragment.SettingsPageFragment;
 import ro.alynsampmobile.launcher.ui.fragment.SupportPageFragment;
+import ro.alynsampmobile.launcher.utils.LoopingVideoBackgroundView;
 import ro.alynsampmobile.launcher.utils.Utils;
 
 @Obfuscate
@@ -324,6 +325,20 @@ public class MainActivity extends AppCompatActivity implements MaxAdListener, Ma
 
     @Override
     public void onAdCollapsed(final MaxAd maxAd) {
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        LoopingVideoBackgroundView videoBg = findViewById(R.id.mainVideoBackground);
+        if (videoBg != null) videoBg.resumePlayback();
+    }
+
+    @Override
+    protected void onPause() {
+        LoopingVideoBackgroundView videoBg = findViewById(R.id.mainVideoBackground);
+        if (videoBg != null) videoBg.pausePlayback();
+        super.onPause();
     }
 
     @Override

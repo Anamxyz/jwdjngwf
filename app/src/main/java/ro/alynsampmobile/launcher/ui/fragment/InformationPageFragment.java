@@ -16,6 +16,8 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 
+import java.io.File;
+
 import com.joom.paranoid.Obfuscate;
 
 import ro.alynsampmobile.launcher.R;
@@ -165,6 +167,17 @@ public class InformationPageFragment extends Fragment {
         edit.apply();
 
         Utils.saveSettings(requireContext());
+
+        File filesDir = requireActivity().getExternalFilesDir(null);
+        if (filesDir == null || !new File(filesDir, "texdb").exists() || !new File(filesDir, "data").exists()) {
+            new androidx.appcompat.app.AlertDialog.Builder(requireContext())
+                    .setTitle("Data Game Belum Ada")
+                    .setMessage("Salin data GTA:SA Android v2.10 (folder texdb, data, models, SAMP) ke:\n\n"
+                            + (filesDir != null ? filesDir.getAbsolutePath() : "/Android/data/ro.alynsampmobile.launcher/files"))
+                    .setPositiveButton("OK", null)
+                    .show();
+            return;
+        }
 
         // Start game
         try {

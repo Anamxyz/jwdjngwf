@@ -19,6 +19,8 @@ public class LoopingVideoBackgroundView extends TextureView implements TextureVi
     private Surface surface;
     private int videoWidth = 0;
     private int videoHeight = 0;
+    private boolean isPrepared = false;
+    private boolean pausedByLifecycle = false;
 
     public LoopingVideoBackgroundView(@NonNull Context context) {
         super(context);
@@ -84,10 +86,13 @@ public class LoopingVideoBackgroundView extends TextureView implements TextureVi
                 applyCenterCrop();
             });
             mediaPlayer.setOnPreparedListener(mp -> {
+                isPrepared = true;
                 videoWidth = mp.getVideoWidth();
                 videoHeight = mp.getVideoHeight();
                 applyCenterCrop();
-                mp.start();
+                if (!pausedByLifecycle) {
+                    mp.start();
+                }
             });
             mediaPlayer.setOnErrorListener((mp, what, extra) -> {
                 releasePlayer();
@@ -114,7 +119,28 @@ public class LoopingVideoBackgroundView extends TextureView implements TextureVi
     public void onSurfaceTextureUpdated(@NonNull SurfaceTexture surfaceTexture) {
     }
 
+    public void pausePlayback() {
+        pausedByLifecycle = true;
+        if (mediaPlayer != null && isPrepared) {
+            try {
+                if (mediaPlayer.isPlaying()) mediaPlayer.pause();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    public void resumePlayback() {
+        pausedByLifecycle = false;
+        if (mediaPlayer != null && isPrepared) {
+            try {
+                if (!mediaPlayer.isPlaying()) mediaPlayer.start();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
     private void releasePlayer() {
+        isPrepared = false;
         if (mediaPlayer != null) {
             try {
                 if (mediaPlayer.isPlaying()) mediaPlayer.stop();
