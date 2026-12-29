@@ -16,6 +16,12 @@ public:
 
 	void showLoadingScreen(bool show);
 	void showButtonPanel(bool show);
+	void showVoice(bool show);
+	void showChat(bool show);
+	void addChatMessage(const char* message, const char* nick, const char* nickColor);
+	void addInfoMessage(const char* message);
+	void addDebugMessage(const char* message);
+	void addClientMessage(const char* message, const char* color);
 	void showKeyboard(bool show);
 	void showDialog(int dialog_id, int dialog_style, char* title, char* message, char* button1, char* button2);
 	void showEditObject(bool show);
@@ -36,6 +42,12 @@ private:
 
 	jmethodID m_showLoadingScreen;
 	jmethodID m_showButtonPanel;
+	jmethodID m_showVoice;
+	jmethodID m_showChat;
+	jmethodID m_addChatMessage;
+	jmethodID m_addInfoMessage;
+	jmethodID m_addDebugMessage;
+	jmethodID m_addClientMessage;
 	jmethodID m_showKeyboard;
 	jmethodID m_showDialog;
 	jmethodID m_showEditObject;

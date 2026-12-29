@@ -16,10 +16,23 @@ Chat::Chat()
 	m_timestamp = Settings::timestamp();
 }
 
+static std::string imColorToHex(const ImColor& c)
+{
+	int r = (int) (c.Value.x * 255.0f);
+	int g = (int) (c.Value.y * 255.0f);
+	int b = (int) (c.Value.z * 255.0f);
+	char hex[10];
+	snprintf(hex, sizeof(hex), "#%02X%02X%02X", r & 0xFF, g & 0xFF, b & 0xFF);
+	return std::string(hex);
+}
+
 void Chat::addChatMessage(const std::string& message, const std::string& nick, const ImColor& nick_color)
 {
 	std::string full_message = nick + "{FFFFFF}: " + message;
 	addMessage(full_message, UI::fixcolor(nick_color));
+	if (g_java) {
+		g_java->addChatMessage(message.c_str(), nick.c_str(), imColorToHex(UI::fixcolor(nick_color)).c_str());
+	}
 }
 
 void Chat::addInfoMessage(const std::string& format, ...)
@@ -32,6 +45,9 @@ void Chat::addInfoMessage(const std::string& format, ...)
 	va_end(args);
 
 	addMessage(std::string(tmp_buf), ImColor(0x88, 0xFF, 0x62));
+	if (g_java) {
+		g_java->addInfoMessage(tmp_buf);
+	}
 }
 
 void Chat::addDebugMessage(const std::string& format, ...)
@@ -44,11 +60,17 @@ void Chat::addDebugMessage(const std::string& format, ...)
 	va_end(args);
 
 	addMessage(std::string(tmp_buf), ImColor(0xA9, 0xC4, 0xE4));
+	if (g_java) {
+		g_java->addDebugMessage(tmp_buf);
+	}
 }
 
 void Chat::addClientMessage(const std::string& message, const ImColor& color)
 {
 	addMessage(message, UI::fixcolor(color));
+	if (g_java) {
+		g_java->addClientMessage(message.c_str(), imColorToHex(UI::fixcolor(color)).c_str());
+	}
 }
 
 void Chat::addMessage(const std::string& message, const ImColor& color)

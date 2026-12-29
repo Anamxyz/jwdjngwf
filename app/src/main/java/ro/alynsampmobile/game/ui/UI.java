@@ -259,7 +259,7 @@ public class UI implements ButtonPanel.Listener, Voice.Listener, Dialog.Listener
 
     @Override
     public void chatShowKeyboard(boolean z) {
-
+        showKeyboard(z);
     }
 
     @Override

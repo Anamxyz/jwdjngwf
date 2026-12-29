@@ -117,6 +117,7 @@ void InitGame(RPCParameters* rpcParams)
 	if (pUI) {
 		pUI->chat()->addDebugMessage("Connected to {B9C9BF}%s", Encoding::cp2utf(pNetGame->m_hostName).c_str());
 		pUI->voicebutton()->setVisible(true);
+		if (g_java) g_java->showVoice(true);
 	}
 
 	pNetGame->SetGameState(GAMESTATE_CONNECTED);

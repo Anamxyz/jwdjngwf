@@ -186,7 +186,8 @@ void Client::process()
 		pAudioStream->Initialize();
 
 		pUI->splashscreen()->setVisible(false);
-		pUI->chat()->setVisible(true);
+		pUI->chat()->setVisible(false);
+		if (g_java) g_java->showChat(true);
 		// Button panel utama sekarang memakai Android XML, bukan widget ImGui lama.
 		pUI->buttonpanel()->setVisible(false);
 		if (g_java) g_java->showButtonPanel(!offline_mode);

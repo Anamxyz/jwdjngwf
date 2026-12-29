@@ -80,12 +80,12 @@ public class Utils {
                     return json.optBoolean("app_server_status", true);
                 }
             } catch (IOException | JSONException e) {
-                System.out.println("Failed to get app status: " + e.getMessage());
-                return false;
+                System.out.println("Failed to get app status (allowing offline/local mode): " + e.getMessage());
+                return true;
             }
         });
 
-        boolean status = false;
+        boolean status = true;
         try {
             // Wait for the completion of the thread and get the result.
             // You might want to specify a timeout to avoid waiting indefinitely.

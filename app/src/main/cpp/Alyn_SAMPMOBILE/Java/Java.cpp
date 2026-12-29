@@ -39,6 +39,12 @@ Java::Java(JNIEnv* env, jobject sampObj, jobject uiObj)
 
 	m_showLoadingScreen = env->GetMethodID(uiClass, "showLoadingScreen", "(Z)V");
 	m_showButtonPanel = env->GetMethodID(uiClass, "showButtonPanel", "(Z)V");
+	m_showVoice = env->GetMethodID(uiClass, "showVoice", "(Z)V");
+	m_showChat = env->GetMethodID(uiClass, "showChat", "(Z)V");
+	m_addChatMessage = env->GetMethodID(uiClass, "addChatMessage", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
+	m_addInfoMessage = env->GetMethodID(uiClass, "addInfoMessage", "(Ljava/lang/String;)V");
+	m_addDebugMessage = env->GetMethodID(uiClass, "addDebugMessage", "(Ljava/lang/String;)V");
+	m_addClientMessage = env->GetMethodID(uiClass, "addClientMessage", "(Ljava/lang/String;Ljava/lang/String;)V");
 	m_showKeyboard = env->GetMethodID(uiClass, "showKeyboard", "(Z)V");
 	m_showDialog = env->GetMethodID(uiClass, "showDialog", "(IILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
 	m_showEditObject = env->GetMethodID(uiClass, "showEditObject", "(Z)V");
@@ -107,6 +113,62 @@ void Java::showButtonPanel(bool show)
 		return;
 	}
 	env->CallVoidMethod(m_uiActivity, m_showButtonPanel, show);
+}
+
+void Java::showVoice(bool show)
+{
+	JNIEnv* env = getEnv();
+	if (!env || !m_uiActivity || !m_showVoice) return;
+	env->CallVoidMethod(m_uiActivity, m_showVoice, show);
+}
+
+void Java::showChat(bool show)
+{
+	JNIEnv* env = getEnv();
+	if (!env || !m_uiActivity || !m_showChat) return;
+	env->CallVoidMethod(m_uiActivity, m_showChat, show);
+}
+
+void Java::addChatMessage(const char* message, const char* nick, const char* nickColor)
+{
+	JNIEnv* env = getEnv();
+	if (!env || !m_uiActivity || !m_addChatMessage) return;
+	jstring jMsg = createJString(env, message ? message : "");
+	jstring jNick = createJString(env, nick ? nick : "");
+	jstring jCol = createJString(env, nickColor ? nickColor : "#FFFFFF");
+	env->CallVoidMethod(m_uiActivity, m_addChatMessage, jMsg, jNick, jCol);
+	env->DeleteLocalRef(jMsg);
+	env->DeleteLocalRef(jNick);
+	env->DeleteLocalRef(jCol);
+}
+
+void Java::addInfoMessage(const char* message)
+{
+	JNIEnv* env = getEnv();
+	if (!env || !m_uiActivity || !m_addInfoMessage) return;
+	jstring jMsg = createJString(env, message ? message : "");
+	env->CallVoidMethod(m_uiActivity, m_addInfoMessage, jMsg);
+	env->DeleteLocalRef(jMsg);
+}
+
+void Java::addDebugMessage(const char* message)
+{
+	JNIEnv* env = getEnv();
+	if (!env || !m_uiActivity || !m_addDebugMessage) return;
+	jstring jMsg = createJString(env, message ? message : "");
+	env->CallVoidMethod(m_uiActivity, m_addDebugMessage, jMsg);
+	env->DeleteLocalRef(jMsg);
+}
+
+void Java::addClientMessage(const char* message, const char* color)
+{
+	JNIEnv* env = getEnv();
+	if (!env || !m_uiActivity || !m_addClientMessage) return;
+	jstring jMsg = createJString(env, message ? message : "");
+	jstring jCol = createJString(env, color ? color : "#FFFFFF");
+	env->CallVoidMethod(m_uiActivity, m_addClientMessage, jMsg, jCol);
+	env->DeleteLocalRef(jMsg);
+	env->DeleteLocalRef(jCol);
 }
 
 void Java::showKeyboard(bool show)
@@ -237,6 +299,25 @@ extern "C" JNIEXPORT void JNICALL Java_ro_alynsampmobile_game_ui_UI_sendButtonPa
             break;
         default: break;
     }
+}
+
+extern "C" JNIEXPORT void JNICALL Java_ro_alynsampmobile_game_ui_UI_voicePressed(JNIEnv* env, jobject obj)
+{
+	if (pUI && pUI->voicebutton()) {
+		pUI->voicebutton()->setRecording(!pUI->voicebutton()->recording());
+	}
+}
+
+extern "C" JNIEXPORT void JNICALL Java_ro_alynsampmobile_game_ui_UI_chatSend(JNIEnv* env, jobject obj, jstring str)
+{
+	if (!str) return;
+	const char* cstr = env->GetStringUTFChars(str, nullptr);
+	if (cstr) {
+		if (pUI && pUI->chat()) {
+			pUI->chat()->keyboardEvent(std::string(cstr));
+		}
+		env->ReleaseStringUTFChars(str, cstr);
+	}
 }
 
 extern "C" JNIEXPORT void JNICALL Java_ro_alynsampmobile_game_ui_UI_keyboardSend(JNIEnv* env, jobject obj, jbyteArray str)

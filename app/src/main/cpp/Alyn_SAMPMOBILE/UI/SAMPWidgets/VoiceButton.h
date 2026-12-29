@@ -17,16 +17,8 @@ public:
 
 	virtual void draw(ImGuiRenderer* renderer) override
 	{
-		if (!Settings::voice()) {
-			return;
-		}
-
-		if (m_texture_micro_on && m_texture_micro_off) {
-			renderer->drawImage(absolutePosition(), absolutePosition() + size(), recording() ? m_texture_micro_on->raster : m_texture_micro_off->raster);
-		}
-		else {
-			Button::draw(renderer);
-		}
+		// Voice UI now uses Android XML widget (Voice.java)
+		return;
 	}
 
 	void touchPopEvent() override
