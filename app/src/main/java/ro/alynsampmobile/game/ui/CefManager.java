@@ -12,6 +12,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
+import com.samp.cef.CefClientManager;
 import org.json.JSONObject;
 
 public class CefManager {
@@ -93,7 +94,8 @@ public class CefManager {
 
         @JavascriptInterface
         public void emit(String event, String data) {
-            ui.sendCefEvent(id, event, data);   // JS -> UI -> C++ -> server
+            CefClientManager client = CefClientManager.getInstance();
+            if (client != null) client.sendClientEvent(id, event, data); // JS -> C++ -> server
         }
     }
 }
