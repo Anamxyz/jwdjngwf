@@ -3,7 +3,7 @@
 //
 
 #include "../Client.h"
-#include "../Java/Java.h"
+#include "Java.h"
 #include "../UI/UI.h"
 #include "../Game/Game.h"
 #include "../Net/NetGame.h"

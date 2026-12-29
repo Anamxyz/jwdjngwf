@@ -28,7 +28,7 @@
 #include "SAMPWidgets/DebugLabels.h"
 #include "SAMPWidgets/DeathWindow.h"
 
-#include "SAMPWidgets/Dialogs//Dialog.h"
+#include "SAMPWidgets/Dialogs/Dialog.h"
 
 class UI : public Widget, public ImGuiWrapper {
 public:

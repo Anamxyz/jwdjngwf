@@ -1,5 +1,5 @@
-#include "..//ImGuiRenderer.h"
-#include "..//Widget.h"
+#include "../ImGuiRenderer.h"
+#include "../Widget.h"
 #include "Label.h"
 
 Label::Label(const std::string& text, const ImColor& color, bool outlined, float font_size)

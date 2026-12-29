@@ -3,7 +3,7 @@
 #include "../Net/NetGame.h"
 #include "UI.h"
 #include "../Net/PlayerBubblePool.h"
-#include "../UI/SAMPWidgets/VoiceButton.h"
+#include "SAMPWidgets/VoiceButton.h"
 #include "../Voice/SpeakerList.h"
 #include "../Voice/include/util/Render.h"
 
