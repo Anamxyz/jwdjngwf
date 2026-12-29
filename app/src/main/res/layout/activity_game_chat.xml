@@ -6,8 +6,8 @@
 
     <LinearLayout
         android:id="@+id/chat"
-        android:layout_width="@dimen/_340sdp"
-        android:layout_height="@dimen/_135sdp"
+        android:layout_width="@dimen/_365sdp"
+        android:layout_height="@dimen/_150sdp"
         android:layout_marginStart="@dimen/_100sdp"
         android:layout_marginTop="@dimen/_8sdp"
         android:background="@android:color/transparent"

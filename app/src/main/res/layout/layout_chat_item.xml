@@ -12,12 +12,12 @@
         android:layout_height="wrap_content"
         android:background="@drawable/bg_chat_card"
         android:gravity="center_vertical"
-        android:minWidth="190dp"
+        android:minWidth="215dp"
         android:orientation="horizontal"
-        android:paddingStart="6dp"
-        android:paddingTop="5dp"
-        android:paddingEnd="10dp"
-        android:paddingBottom="5dp">
+        android:paddingStart="8dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="6dp">
 
         <View
             android:id="@+id/chat_accent"
@@ -51,7 +51,7 @@
                     android:paddingEnd="14dp"
                     android:text="Chat"
                     android:textColor="#B8C0CC"
-                    android:textSize="10sp" />
+                    android:textSize="11.5sp" />
 
                 <TextView
                     android:id="@+id/textview_time"
@@ -60,18 +60,18 @@
                     android:fontFamily="sans-serif"
                     android:text="9:36 PM"
                     android:textColor="#9AA3B0"
-                    android:textSize="9.5sp" />
+                    android:textSize="10.5sp" />
             </LinearLayout>
 
             <com.google.android.material.textview.MaterialTextView
                 android:id="@+id/textview_message_card"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="1.5dp"
+                android:layout_marginTop="2dp"
                 android:fontFamily="sans-serif-medium"
                 android:maxLines="4"
                 android:textColor="#FFFFFFFF"
-                android:textSize="11.5sp" />
+                android:textSize="13sp" />
         </LinearLayout>
     </LinearLayout>
 
@@ -87,7 +87,7 @@
         android:shadowRadius="2"
         android:textAppearance="@android:style/TextAppearance.Small"
         android:textColor="#FFFFFFFF"
-        android:textSize="11.5sp"
+        android:textSize="13sp"
         android:textStyle="bold"
         android:visibility="gone" />
 
