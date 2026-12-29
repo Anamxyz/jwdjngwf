@@ -1,6 +1,9 @@
 name: Build AgusSamp SAMP Mobile APK
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       build_type:
