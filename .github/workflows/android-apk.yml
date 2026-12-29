@@ -41,9 +41,6 @@ jobs:
             yes | "$sdkmanager_path" --licenses >/dev/null 2>&1 || true
           fi
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install Android SDK, NDK, and CMake
         run: |
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
